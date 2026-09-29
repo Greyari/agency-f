@@ -27,6 +27,7 @@ const operationsNav = [
 
 const referenceNav = [
   { to: '/reference/vessels', icon: Ship, label: 'nav.vessels' },
+  { to: '/reference/invoice-line-categories', icon: ReceiptText, label: 'reference.invoiceLineCategories' },
 ]
 
 function AppSidebar() {

@@ -20,7 +20,9 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
-import { Plus, Pencil, KeyRound } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Plus, Pencil, KeyRound, Users } from 'lucide-react'
 
 const ROLES = ['Admin', 'Ops', 'Finance']
 const roleLabelKey: Record<string, string> = {
@@ -106,7 +108,18 @@ export default function UsersPage() {
           </TableHeader>
           <TableBody>
             {isLoading && (
-              <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">{t('common.loading')}</TableCell></TableRow>
+              Array.from({ length: 3 }).map((_, i) => (
+                <TableRow key={i}>
+                  <TableCell colSpan={6} className="py-4"><Skeleton className="h-6 w-full" /></TableCell>
+                </TableRow>
+              ))
+            )}
+            {!isLoading && rows.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6} className="h-48">
+                  <EmptyState icon={<Users />} title={t('common.noData')} description="No users found." />
+                </TableCell>
+              </TableRow>
             )}
             {rows.map((u) => (
               <TableRow key={u.id}>

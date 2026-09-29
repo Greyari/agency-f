@@ -140,6 +140,7 @@
   },
   "reference": {
     "vessels": "Visiting Vessels",
+    "invoiceLineCategories": "Invoice Line Categories",
     "flag": "Flag",
     "grt": "GRT"
   },
@@ -164,6 +165,7 @@
     "roleAdmin": "Admin",
     "roleOps": "Ops (Ships & Marketing)",
     "roleFinance": "Finance (Invoicing)",
+    "rolePR": "Public Relations",
     "lastLogin": "Last login",
     "password": "Password",
     "passwordHint": "Leave empty to auto-generate",

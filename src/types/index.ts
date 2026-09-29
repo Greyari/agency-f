@@ -1,4 +1,4 @@
-export type Role = 'Admin' | 'Ops' | 'Finance'
+export type Role = 'Admin' | 'Ops' | 'Finance' | 'PR'
 
 export interface AuthUser {
   userId: string
@@ -16,7 +16,6 @@ export interface Client {
   contact_name: string | null
   contact_email: string | null
   contact_phone: string | null
-  master_owner_id: string | null
   synced_at: string | null
   is_active: boolean
 }
@@ -28,10 +27,30 @@ export interface FollowUp {
   created_by: string | null
 }
 
+export interface InvoiceLineCategory {
+  id: string
+  name: string
+}
+
+export interface InvoiceLineAttachment {
+  id: string
+  invoice_line_id: string
+  file_path: string
+  file_name: string
+  mime_type: string | null
+  size: number | null
+  created_at?: string
+  updated_at?: string
+}
+
 export interface InvoiceLine {
   id?: string
   description: string
+  category_id?: string | null
+  category?: InvoiceLineCategory
+  cost?: string | number
   amount: string | number
+  attachments?: InvoiceLineAttachment[]
 }
 
 export interface Invoice {

@@ -25,7 +25,9 @@ import {
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Plus, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Plus, MoreHorizontal, Pencil, Trash2, FolderOpen } from 'lucide-react'
 
 type Form = {
   name: string; legalName: string; contactName: string; contactEmail: string
@@ -121,7 +123,11 @@ export default function ClientsPage() {
           </TableHeader>
           <TableBody>
             {isLoading && (
-              <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">{t('common.loading')}</TableCell></TableRow>
+              Array.from({ length: 3 }).map((_, i) => (
+                <TableRow key={i}>
+                  <TableCell colSpan={6} className="py-4"><Skeleton className="h-6 w-full" /></TableCell>
+                </TableRow>
+              ))
             )}
             {isError && !isLoading && (
               <TableRow><TableCell colSpan={6} className="py-8 text-center">
@@ -130,7 +136,11 @@ export default function ClientsPage() {
               </TableCell></TableRow>
             )}
             {!isLoading && !isError && rows.length === 0 && (
-              <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">{t('common.noData')}</TableCell></TableRow>
+              <TableRow>
+                <TableCell colSpan={6} className="h-48">
+                  <EmptyState icon={<FolderOpen />} title={t('common.noData')} description="No clients found." />
+                </TableCell>
+              </TableRow>
             )}
             {rows.map((c) => (
               <TableRow key={c.id}>

@@ -7,13 +7,13 @@ import { api } from '@/api/client'
 import { getErrorMessage } from '@/lib/errors'
 import { formatDate, formatMoney } from '@/lib/format'
 import { useCanWriteFinance } from '@/store/auth'
-import type { Client, Invoice, InvoiceLine, Paginated, PortCall } from '@/types'
+import type { Client, Invoice, InvoiceLine, Paginated, PortCall, InvoiceLineCategory, InvoiceLineAttachment } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Textarea } from '@/components/ui/textarea'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
@@ -26,8 +26,10 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { EmptyState } from '@/components/ui/empty-state'
 import {
-  MoreHorizontal, Plus, Trash2, Send, CheckCircle2, Pencil, Eye, Printer, Unlock, FileCheck2, Sparkles,
+  MoreHorizontal, Plus, Trash2, Send, CheckCircle2, Pencil, Eye, Printer, Unlock, FileCheck2, Sparkles, ArrowRightLeft, Upload, Download, X, Paperclip, FileText
 } from 'lucide-react'
 
 const statusVariant: Record<string, 'outline' | 'secondary' | 'default'> = {
@@ -37,6 +39,30 @@ const statusVariant: Record<string, 'outline' | 'secondary' | 'default'> = {
 const emptyHeader = {
   portCallId: '', clientId: '', invoiceNumber: '', type: 'proforma', currency: 'USD',
   invoiceDate: '', billedTo: '', notes: '',
+}
+
+function ActivityLogViewer({ invoiceId }: { invoiceId: string }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ['invoice-activities', invoiceId],
+    queryFn: async () => (await api.get<{ data: any[] }>(`/invoices/${invoiceId}/activities`)).data.data,
+  })
+
+  if (isLoading) return <div className="p-4 text-center text-sm text-muted-foreground">Loading activities...</div>
+  if (!data || data.length === 0) return <div className="p-4 text-center text-sm text-muted-foreground">No activity history found.</div>
+
+  return (
+    <div className="space-y-4 pt-2 max-h-[60vh] overflow-y-auto">
+      {data.map((log) => (
+        <div key={log.id} className="text-sm border-b pb-2">
+          <div className="flex justify-between items-center mb-1">
+            <span className="font-semibold">{log.causer?.name ?? 'System'}</span>
+            <span className="text-xs text-muted-foreground">{new Date(log.created_at).toLocaleString()}</span>
+          </div>
+          <div className="text-muted-foreground">{log.description}</div>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 export default function InvoicesPage() {
@@ -87,6 +113,11 @@ export default function InvoicesPage() {
     queryFn: async () => (await api.get<{ data: Client[] }>('/clients', { params: { activeOnly: true } })).data.data,
   })
 
+  const { data: categories = [] } = useQuery({
+    queryKey: ['invoice-line-categories'],
+    queryFn: async () => (await api.get<{ data: InvoiceLineCategory[] }>('/invoice-line-categories')).data.data,
+  })
+
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['invoices'] })
     void qc.invalidateQueries({ queryKey: ['dashboard'] })
@@ -115,8 +146,70 @@ export default function InvoicesPage() {
     onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
   })
 
+  const [splittingLine, setSplittingLine] = useState<InvoiceLine | null>(null)
+  const [targetInvoiceId, setTargetInvoiceId] = useState('')
+
+  const { data: portCallInvoices = [] } = useQuery({
+    queryKey: ['invoices', 'portCall', header.portCallId],
+    queryFn: async () => {
+      if (!header.portCallId) return []
+      const res = await api.get<Paginated<Invoice>>('/invoices', {
+        params: { portCallId: header.portCallId, perPage: 50 },
+      })
+      return res.data.data
+    },
+    enabled: !!header.portCallId && !!splittingLine,
+  })
+
+  const splitLine = useMutation({
+    mutationFn: () => api.put(`/invoice-lines/${splittingLine!.id}`, {
+      invoice_id: targetInvoiceId,
+      description: splittingLine!.description,
+      category_id: splittingLine!.category_id || null,
+      cost: splittingLine!.cost || 0,
+      amount: splittingLine!.amount || 0,
+    }),
+    onSuccess: () => {
+      toast.success(t('common.saved'))
+      setLines((ls) => ls.filter((l) => l.id !== splittingLine!.id))
+      setSplittingLine(null)
+      setTargetInvoiceId('')
+      invalidate()
+    },
+    onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
+  })
+
+  const uploadAttachment = useMutation({
+    mutationFn: async ({ lineId, file }: { lineId: string; file: File }) => {
+      const formData = new FormData()
+      formData.append('file', file)
+      return api.post<{ data: InvoiceLineAttachment }>(`/invoice-lines/${lineId}/attachments`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+    },
+    onSuccess: (res, { lineId }) => {
+      toast.success(t('common.saved'))
+      setLines((ls) => ls.map((l) => l.id === lineId ? { ...l, attachments: [...(l.attachments || []), res.data.data] } : l))
+      invalidate()
+    },
+    onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
+  })
+
+  const deleteAttachment = useMutation({
+    mutationFn: (attachmentId: string) => api.delete(`/invoice-line-attachments/${attachmentId}`),
+    onSuccess: (_, attachmentId) => {
+      toast.success(t('common.deleted') || 'Deleted')
+      setLines((ls) => ls.map((l) => ({
+        ...l,
+        attachments: l.attachments?.filter((a) => a.id !== attachmentId)
+      })))
+      invalidate()
+    },
+    onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
+  })
+
   const openCreate = () => {
-    setEditing(null); setHeader(emptyHeader); setLines([{ description: '', amount: '' }]); setDialogOpen(true)
+    setEditing(null); setHeader(emptyHeader); setLines([{ description: '', amount: '', cost: '', category_id: null }]); setDialogOpen(true)
   }
   const openEdit = (inv: Invoice) => {
     setEditing(inv)
@@ -125,7 +218,7 @@ export default function InvoicesPage() {
       type: inv.type, currency: inv.currency, invoiceDate: inv.invoice_date ?? '',
       billedTo: inv.billed_to ?? '', notes: inv.notes ?? '',
     })
-    setLines((inv.lines ?? []).map((l) => ({ description: l.description, amount: l.amount })))
+    setLines((inv.lines ?? []).map((l) => ({ id: l.id, description: l.description, amount: l.amount, cost: l.cost, category_id: l.category_id, attachments: l.attachments })))
     setDialogOpen(true)
   }
 
@@ -144,6 +237,39 @@ export default function InvoicesPage() {
       toast.error(getErrorMessage(e, t('common.error')))
     }
   }
+
+  const renderActions = (inv: Invoice) => (
+    <>
+      <DropdownMenuItem onClick={() => setViewing(inv)}>
+        <Eye className="mr-2 size-4" /> {t('common.view')}
+      </DropdownMenuItem>
+      {canWrite && inv.status === 'draft' && (
+        <DropdownMenuItem onClick={() => openEdit(inv)}>
+          <Pencil className="mr-2 size-4" /> {t('common.edit')}
+        </DropdownMenuItem>
+      )}
+      {canWrite && inv.type === 'proforma' && (
+        <DropdownMenuItem onClick={() => convertToFinal.mutate(inv)}>
+          <FileCheck2 className="mr-2 size-4" /> {t('invoices.convertToFinal')}
+        </DropdownMenuItem>
+      )}
+      {canWrite && inv.status === 'draft' && (
+        <DropdownMenuItem onClick={() => setInvoiceStatus.mutate({ invoice: inv, next: 'sent' })}>
+          <Send className="mr-2 size-4" /> {t('invoices.markSent')}
+        </DropdownMenuItem>
+      )}
+      {canWrite && inv.status === 'sent' && (
+        <DropdownMenuItem onClick={() => setInvoiceStatus.mutate({ invoice: inv, next: 'paid' })}>
+          <CheckCircle2 className="mr-2 size-4" /> {t('invoices.markPaid')}
+        </DropdownMenuItem>
+      )}
+      {canWrite && (inv.status === 'paid' || inv.status === 'sent') && (
+        <DropdownMenuItem onClick={() => setInvoiceStatus.mutate({ invoice: inv, next: 'draft' })}>
+          <Unlock className="mr-2 size-4" /> {t('invoices.markDraft')}
+        </DropdownMenuItem>
+      )}
+    </>
+  )
 
   const rows = data?.data ?? []
   const linesTotal = lines.reduce((sum, l) => sum + (Number(l.amount) || 0), 0)
@@ -172,7 +298,7 @@ export default function InvoicesPage() {
         <Input className="max-w-xs" placeholder={t('common.search')} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
       </div>
 
-      <div className="rounded-md border">
+      <div className="rounded-md border hidden md:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -187,10 +313,18 @@ export default function InvoicesPage() {
           </TableHeader>
           <TableBody>
             {isLoading && (
-              <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">{t('common.loading')}</TableCell></TableRow>
+              Array.from({ length: 3 }).map((_, i) => (
+                <TableRow key={i}>
+                  <TableCell colSpan={7} className="py-4"><Skeleton className="h-6 w-full" /></TableCell>
+                </TableRow>
+              ))
             )}
             {!isLoading && rows.length === 0 && (
-              <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">{t('common.noData')}</TableCell></TableRow>
+              <TableRow>
+                <TableCell colSpan={7} className="h-48">
+                  <EmptyState icon={<FileText />} title={t('common.noData')} description="No invoices found." />
+                </TableCell>
+              </TableRow>
             )}
             {rows.map((inv) => (
               <TableRow key={inv.id}>
@@ -206,39 +340,7 @@ export default function InvoicesPage() {
                       <Button variant="ghost" size="icon" className="size-8"><MoreHorizontal className="size-4" /></Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => setViewing(inv)}>
-                        <Eye className="mr-2 size-4" /> {t('invoices.view')}
-                      </DropdownMenuItem>
-                      {canWrite && inv.status !== 'paid' && (
-                        <DropdownMenuItem onClick={() => openEdit(inv)}>
-                          <Pencil className="mr-2 size-4" /> {t('common.edit')}
-                        </DropdownMenuItem>
-                      )}
-                      {canWrite && inv.status === 'draft' && (
-                        <DropdownMenuItem onClick={() => setInvoiceStatus.mutate({ invoice: inv, next: 'sent' })}>
-                          <Send className="mr-2 size-4" /> {t('invoices.markSent')}
-                        </DropdownMenuItem>
-                      )}
-                      {canWrite && inv.status === 'sent' && (
-                        <>
-                          <DropdownMenuItem onClick={() => setInvoiceStatus.mutate({ invoice: inv, next: 'paid' })}>
-                            <CheckCircle2 className="mr-2 size-4" /> {t('invoices.markPaid')}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => setInvoiceStatus.mutate({ invoice: inv, next: 'draft' })}>
-                            <Unlock className="mr-2 size-4" /> {t('invoices.revertToDraft')}
-                          </DropdownMenuItem>
-                        </>
-                      )}
-                      {canWrite && inv.status === 'paid' && (
-                        <DropdownMenuItem onClick={() => setInvoiceStatus.mutate({ invoice: inv, next: 'sent' })}>
-                          <Unlock className="mr-2 size-4" /> {t('invoices.revertToSent')}
-                        </DropdownMenuItem>
-                      )}
-                      {canWrite && inv.type === 'proforma' && (
-                        <DropdownMenuItem onClick={() => convertToFinal.mutate(inv)}>
-                          <FileCheck2 className="mr-2 size-4" /> {t('invoices.convertToFinal')}
-                        </DropdownMenuItem>
-                      )}
+                      {renderActions(inv)}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </TableCell>
@@ -246,6 +348,48 @@ export default function InvoicesPage() {
             ))}
           </TableBody>
         </Table>
+      </div>
+
+      {/* Mobile Card Layout */}
+      <div className="grid grid-cols-1 gap-4 md:hidden">
+        {isLoading && (
+          Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-32 w-full rounded-md" />
+          ))
+        )}
+        {!isLoading && rows.length === 0 && (
+          <div className="h-48">
+            <EmptyState icon={<FileText />} title={t('common.noData')} description="No invoices found." />
+          </div>
+        )}
+        {rows.map((inv) => (
+          <div key={inv.id} className="flex flex-col gap-2 rounded-md border p-4 shadow-sm bg-card">
+            <div className="flex justify-between items-start">
+              <div className="font-medium text-base">{inv.invoice_number}</div>
+              <Badge variant={statusVariant[inv.status]}>{t(`invoices.${inv.status}`)}</Badge>
+            </div>
+            <div className="text-sm text-muted-foreground flex justify-between">
+              <div>{inv.port_call?.vessel_name ?? '—'}</div>
+              <div>{t(`invoices.${inv.type}`)}</div>
+            </div>
+            <div className="text-sm text-muted-foreground">
+              {inv.billed_to ?? inv.client?.name ?? '—'}
+            </div>
+            <div className="flex justify-between items-end mt-2">
+              <div className="font-semibold">{formatMoney(inv.currency, inv.total)}</div>
+              <div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" className="size-8"><MoreHorizontal className="size-4" /></Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {renderActions(inv)}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
 
       {data && data.last_page > 1 && (
@@ -330,34 +474,97 @@ export default function InvoicesPage() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label className="text-base">{t('invoices.lines')}</Label>
-                <Button type="button" variant="outline" size="sm" onClick={() => setLines((ls) => [...ls, { description: '', amount: '' }])}>
+                <Button type="button" variant="outline" size="sm" onClick={() => setLines((ls) => [...ls, { description: '', amount: '', cost: '', category_id: null }])}>
                   <Plus className="mr-1 size-4" /> {t('invoices.addLine')}
                 </Button>
               </div>
               {lines.map((l, i) => (
-                <div key={i} className="flex gap-2">
-                  <Input
-                    className="flex-1"
-                    placeholder={t('invoices.description')}
-                    value={l.description}
-                    onChange={(e) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, description: e.target.value } : x))}
-                  />
-                  <Input
-                    className="w-36"
-                    type="number"
-                    step="0.01"
-                    placeholder={t('invoices.amount')}
-                    value={l.amount}
-                    onChange={(e) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, amount: e.target.value } : x))}
-                  />
-                  {lines.length > 1 && (
-                    <Button type="button" variant="ghost" size="icon" className="text-destructive" onClick={() => setLines((ls) => ls.filter((_, idx) => idx !== i))}>
-                      <Trash2 className="size-4" />
-                    </Button>
+                <div key={i} className="flex flex-col gap-2 p-2 border rounded-md mb-2">
+                  <div className="flex flex-wrap sm:flex-nowrap gap-2 items-center">
+                    <Input
+                      className="flex-1 min-w-[200px]"
+                      placeholder={t('invoices.description')}
+                      value={l.description}
+                      onChange={(e) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, description: e.target.value } : x))}
+                    />
+                    <Select value={l.category_id || 'none'} onValueChange={(v) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, category_id: v === 'none' ? null : v } : x))}>
+                      <SelectTrigger className="w-[160px]">
+                        <SelectValue placeholder="Category" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">-- No Category --</SelectItem>
+                        {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      className="w-28"
+                      type="number"
+                      step="0.01"
+                      placeholder="Cost (Opt)"
+                      value={l.cost ?? ''}
+                      onChange={(e) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, cost: e.target.value } : x))}
+                    />
+                    <Input
+                      className="w-32"
+                      type="number"
+                      step="0.01"
+                      placeholder={t('invoices.amount')}
+                      value={l.amount}
+                      onChange={(e) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, amount: e.target.value } : x))}
+                    />
+                    {lines.length > 1 && (
+                      <Button type="button" variant="ghost" size="icon" className="text-destructive shrink-0" onClick={() => setLines((ls) => ls.filter((_, idx) => idx !== i))}>
+                        <Trash2 className="size-4" />
+                      </Button>
+                    )}
+                    {l.id && (
+                      <Button type="button" variant="ghost" size="icon" className="shrink-0 text-blue-500" title="Move to another invoice" onClick={() => setSplittingLine(l)}>
+                        <ArrowRightLeft className="size-4" />
+                      </Button>
+                    )}
+                  </div>
+                  {l.id && (
+                    <div className="flex flex-col gap-1 pl-1 pr-1 pb-1">
+                      <div className="flex items-center gap-2">
+                        <Label className="text-xs text-muted-foreground flex items-center gap-1"><Paperclip className="size-3" /> Attachments</Label>
+                        <Label className="cursor-pointer mb-0">
+                          <input
+                            type="file"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0]
+                              if (file && l.id) uploadAttachment.mutate({ lineId: l.id, file })
+                              e.target.value = ''
+                            }}
+                          />
+                          <Badge variant="outline" className="cursor-pointer hover:bg-accent"><Upload className="size-3 mr-1" /> Upload</Badge>
+                        </Label>
+                      </div>
+                      <div className="flex flex-wrap gap-2 mt-1">
+                        {l.attachments?.map((att) => (
+                          <div key={att.id} className="flex items-center gap-1 border rounded-md px-2 py-1 bg-muted/50 text-xs">
+                            <span className="truncate max-w-[200px]" title={att.file_name}>{att.file_name}</span>
+                            <button type="button" title="Download" className="text-blue-500 hover:text-blue-600 inline-flex items-center" onClick={async () => {
+                              try {
+                                const { data } = await api.get<{ url: string }>(`/invoice-line-attachments/${att.id}/download`)
+                                window.open(data.url, '_blank')
+                              } catch (e) {
+                                toast.error('Failed to download attachment')
+                              }
+                            }}>
+                              <Download className="size-3" />
+                            </button>
+                            <button type="button" className="text-destructive hover:text-red-600 inline-flex items-center" title="Delete" onClick={() => deleteAttachment.mutate(att.id)}>
+                              <X className="size-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   )}
                 </div>
               ))}
-              <p className="text-right text-sm font-medium">
+              <p className="text-right text-sm font-medium pt-2">
                 {t('invoices.total')}: {formatMoney(header.currency, linesTotal)}
               </p>
             </div>
@@ -377,6 +584,35 @@ export default function InvoicesPage() {
         </DialogContent>
       </Dialog>
 
+      {/* Split dialog */}
+      <Dialog open={!!splittingLine} onOpenChange={(o) => !o && setSplittingLine(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Move Line to Another Invoice</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm">Select the target invoice for this line:</p>
+            <p className="text-sm font-semibold">{splittingLine?.description}</p>
+            <Select value={targetInvoiceId} onValueChange={setTargetInvoiceId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select target invoice" />
+              </SelectTrigger>
+              <SelectContent>
+                {portCallInvoices.filter(inv => inv.id !== editing?.id).map((inv) => (
+                  <SelectItem key={inv.id} value={inv.id}>{inv.invoice_number} ({t(`invoices.${inv.type}`)})</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSplittingLine(null)}>{t('common.cancel')}</Button>
+            <Button disabled={!targetInvoiceId || splitLine.isPending} onClick={() => splitLine.mutate()}>
+              Move Line
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Detail / print view */}
       <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewing(null)}>
         <DialogContent className="print-area max-h-[92svh] overflow-y-auto sm:max-w-2xl">
@@ -384,42 +620,72 @@ export default function InvoicesPage() {
             <DialogTitle>{t('invoices.viewInvoice')}</DialogTitle>
           </DialogHeader>
           {viewing && (
-            <div className="space-y-4 text-sm">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-lg font-semibold">PT. AST</p>
-                  <p className="text-muted-foreground">{t(`invoices.${viewing.type}`)} · {t(`invoices.${viewing.status}`)}</p>
+            <Tabs defaultValue="details">
+              <TabsList className="mb-4 no-print">
+                <TabsTrigger value="details">Details</TabsTrigger>
+                <TabsTrigger value="activity">Activity History</TabsTrigger>
+              </TabsList>
+              <TabsContent value="details" className="space-y-4 text-sm">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <p className="text-lg font-semibold">PT. AST</p>
+                    <p className="text-muted-foreground">{t(`invoices.${viewing.type}`)} · {t(`invoices.${viewing.status}`)}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-mono font-semibold">{viewing.invoice_number}</p>
+                    <p className="text-muted-foreground">{formatDate(viewing.invoice_date)}</p>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <p className="font-mono font-semibold">{viewing.invoice_number}</p>
-                  <p className="text-muted-foreground">{formatDate(viewing.invoice_date)}</p>
+                <div className="grid grid-cols-2 gap-2 rounded-md border p-3">
+                  <div><span className="text-muted-foreground">{t('invoices.billedTo')}:</span> {viewing.billed_to ?? viewing.client?.name ?? '—'}</div>
+                  <div><span className="text-muted-foreground">{t('invoices.portCall')}:</span> {viewing.port_call?.vessel_name ?? '—'}</div>
                 </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2 rounded-md border p-3">
-                <div><span className="text-muted-foreground">{t('invoices.billedTo')}:</span> {viewing.billed_to ?? viewing.client?.name ?? '—'}</div>
-                <div><span className="text-muted-foreground">{t('invoices.portCall')}:</span> {viewing.port_call?.vessel_name ?? '—'}</div>
-              </div>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t('invoices.description')}</TableHead>
-                    <TableHead className="text-right">{t('invoices.amount')}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(viewing.lines ?? []).map((l) => (
-                    <TableRow key={l.id ?? l.description}>
-                      <TableCell className="whitespace-pre-wrap">{l.description}</TableCell>
-                      <TableCell className="text-right">{formatMoney(viewing.currency, l.amount)}</TableCell>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t('invoices.description')}</TableHead>
+                      <TableHead className="text-right">{t('invoices.amount')}</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              <p className="text-right text-base font-semibold">
-                {t('invoices.total')}: {formatMoney(viewing.currency, viewing.total)}
-              </p>
-              {viewing.notes && <p className="whitespace-pre-wrap text-muted-foreground">{viewing.notes}</p>}
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {(viewing.lines ?? []).map((l) => (
+                      <TableRow key={l.id ?? l.description}>
+                        <TableCell>
+                          <div className="whitespace-pre-wrap">{l.description}</div>
+                          {l.attachments && l.attachments.length > 0 && (
+                            <div className="flex flex-wrap gap-2 mt-2 no-print">
+                              {l.attachments.map((att) => (
+                                <div key={att.id} className="flex items-center gap-1 border rounded-md px-2 py-1 bg-muted/50 text-xs">
+                                  <span className="truncate max-w-[200px]" title={att.file_name}>{att.file_name}</span>
+                                  <button type="button" title="Download" className="text-blue-500 hover:text-blue-600 inline-flex items-center" onClick={async () => {
+                                    try {
+                                      const { data } = await api.get<{ url: string }>(`/invoice-line-attachments/${att.id}/download`)
+                                      window.open(data.url, '_blank')
+                                    } catch (e) {
+                                      toast.error('Failed to download attachment')
+                                    }
+                                  }}>
+                                    <Download className="size-3" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right align-top">{formatMoney(viewing.currency, l.amount)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                <p className="text-right text-base font-semibold">
+                  {t('invoices.total')}: {formatMoney(viewing.currency, viewing.total)}
+                </p>
+                {viewing.notes && <p className="whitespace-pre-wrap text-muted-foreground">{viewing.notes}</p>}
+              </TabsContent>
+              <TabsContent value="activity" className="no-print">
+                <ActivityLogViewer invoiceId={viewing.id} />
+              </TabsContent>
+            </Tabs>
           )}
           <DialogFooter className="no-print">
             <Button variant="outline" onClick={() => setViewing(null)}>{t('common.close')}</Button>

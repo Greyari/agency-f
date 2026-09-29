@@ -40,3 +40,8 @@ export function useCanWriteOps(): boolean {
 export function useCanWriteFinance(): boolean {
   return useAuthStore((s) => s.user?.role === 'Admin' || s.user?.role === 'Finance')
 }
+
+/** PR team (or Admin/Ops) may write requests on board. */
+export function useCanWritePR(): boolean {
+  return useAuthStore((s) => s.user?.role === 'Admin' || s.user?.role === 'PR' || s.user?.role === 'Ops')
+}

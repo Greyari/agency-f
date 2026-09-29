@@ -140,6 +140,7 @@
   },
   "reference": {
     "vessels": "Kapal Tamu",
+    "invoiceLineCategories": "Kategori Invoice Line",
     "flag": "Bendera",
     "grt": "GRT"
   },
@@ -164,6 +165,7 @@
     "roleAdmin": "Admin",
     "roleOps": "Ops (Kapal & Marketing)",
     "roleFinance": "Finance (Invoicing)",
+    "rolePR": "Public Relations",
     "lastLogin": "Login terakhir",
     "password": "Kata sandi",
     "passwordHint": "Kosongkan untuk dibuat otomatis",

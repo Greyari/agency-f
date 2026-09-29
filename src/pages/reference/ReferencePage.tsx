@@ -29,7 +29,9 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
-import { MoreHorizontal, Plus, Pencil, Trash2 } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
+import { EmptyState } from '@/components/ui/empty-state'
+import { MoreHorizontal, Plus, Pencil, Trash2, Database } from 'lucide-react'
 
 /** Field descriptor for one reference table's form + columns. */
 type FieldDef = {
@@ -48,6 +50,12 @@ const TABLES: Record<string, { titleKey: string; fields: FieldDef[] }> = {
       { key: 'name', column: 'name', labelKey: 'common.name', required: true },
       { key: 'flag', column: 'flag', labelKey: 'reference.flag' },
       { key: 'grt', column: 'grt', labelKey: 'reference.grt' },
+    ],
+  },
+  'invoice-line-categories': {
+    titleKey: 'reference.invoiceLineCategories',
+    fields: [
+      { key: 'name', column: 'name', labelKey: 'common.name', required: true },
     ],
   },
 }
@@ -131,10 +139,18 @@ export default function ReferencePage() {
           </TableHeader>
           <TableBody>
             {isLoading && (
-              <TableRow><TableCell colSpan={config.fields.length + 2} className="py-8 text-center text-muted-foreground">{t('common.loading')}</TableCell></TableRow>
+              Array.from({ length: 3 }).map((_, i) => (
+                <TableRow key={i}>
+                  <TableCell colSpan={config.fields.length + 2} className="py-4"><Skeleton className="h-6 w-full" /></TableCell>
+                </TableRow>
+              ))
             )}
             {!isLoading && rows.length === 0 && (
-              <TableRow><TableCell colSpan={config.fields.length + 2} className="py-8 text-center text-muted-foreground">{t('common.noData')}</TableCell></TableRow>
+              <TableRow>
+                <TableCell colSpan={config.fields.length + 2} className="h-48">
+                  <EmptyState icon={<Database />} title={t('common.noData')} description="No reference data found." />
+                </TableCell>
+              </TableRow>
             )}
             {rows.map((row) => (
               <TableRow key={row.id}>

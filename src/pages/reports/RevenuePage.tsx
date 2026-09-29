@@ -24,6 +24,13 @@ interface ClientRow {
   outstanding: string
   paid: string
 }
+interface ProfitRow {
+  category: string
+  currency: string
+  total_amount: string
+  total_cost: string
+  profit: string
+}
 
 export default function RevenuePage() {
   const { t } = useTranslation()
@@ -37,8 +44,16 @@ export default function RevenuePage() {
     })).data,
   })
 
+  const { data: profitData } = useQuery({
+    queryKey: ['profit', { from, to }],
+    queryFn: async () => (await api.get<{ data: ProfitRow[] }>('/reports/profit', {
+      params: { from: from || undefined, to: to || undefined },
+    })).data,
+  })
+
   const byCurrency = data?.byCurrency ?? []
   const byClient = data?.byClient ?? []
+  const byCategory = profitData?.data ?? []
 
   return (
     <div className="space-y-6">
@@ -98,6 +113,37 @@ export default function RevenuePage() {
                   <TableCell className="text-right">{formatMoney(r.currency, r.invoiced)}</TableCell>
                   <TableCell className="text-right text-amber-600">{formatMoney(r.currency, r.outstanding)}</TableCell>
                   <TableCell className="text-right text-success">{formatMoney(r.currency, r.paid)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+
+      <div>
+        <h2 className="mb-2 text-lg font-semibold">Profit by Category</h2>
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Category</TableHead>
+                <TableHead>Currency</TableHead>
+                <TableHead className="text-right">Total Amount</TableHead>
+                <TableHead className="text-right">Total Cost</TableHead>
+                <TableHead className="text-right">Profit</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {byCategory.length === 0 && (
+                <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">{t('common.noData')}</TableCell></TableRow>
+              )}
+              {byCategory.map((r, i) => (
+                <TableRow key={`${r.category}-${r.currency}-${i}`}>
+                  <TableCell className="font-medium">{r.category}</TableCell>
+                  <TableCell>{r.currency}</TableCell>
+                  <TableCell className="text-right">{formatMoney(r.currency, r.total_amount)}</TableCell>
+                  <TableCell className="text-right text-destructive">{formatMoney(r.currency, r.total_cost)}</TableCell>
+                  <TableCell className="text-right text-success font-semibold">{formatMoney(r.currency, r.profit)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

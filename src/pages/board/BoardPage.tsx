@@ -6,8 +6,8 @@ import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { getErrorMessage } from '@/lib/errors'
 import { formatDate } from '@/lib/format'
-import { useCanWriteOps, useCanWriteFinance } from '@/store/auth'
-import type { Client, InvoiceSummary, Paginated, PortCall } from '@/types'
+import { useCanWriteOps, useCanWriteFinance, useCanWritePR } from '@/store/auth'
+import type { Client, InvoiceSummary, Paginated, PortCall, InvoiceLineCategory } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -23,7 +23,9 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
-import { Plus, Eye, Anchor, Ship as ShipIcon, XCircle, MessageSquarePlus, ReceiptText } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Plus, Eye, Anchor, Ship as ShipIcon, XCircle, MessageSquarePlus, ReceiptText, FilePlus, ClipboardList } from 'lucide-react'
 
 const emptyForm = {
   vesselName: '', flag: '', grt: '', ownerId: '', ownerName: '',
@@ -48,6 +50,7 @@ export default function BoardPage() {
   const [params] = useSearchParams()
   const canWrite = useCanWriteOps()
   const canInvoice = useCanWriteFinance()
+  const canPR = useCanWritePR()
 
   const [status, setStatus] = useState(params.get('status') ?? 'enquiry')
   const [page, setPage] = useState(1)
@@ -57,6 +60,8 @@ export default function BoardPage() {
   const [form, setForm] = useState(emptyForm)
   const [detail, setDetail] = useState<PortCall | null>(null)
   const [followUpNote, setFollowUpNote] = useState('')
+  const [requestDesc, setRequestDesc] = useState('')
+  const [requestCat, setRequestCat] = useState('')
 
   const { data, isLoading } = useQuery({
     queryKey: ['port-calls', { status, page, search }],
@@ -70,6 +75,11 @@ export default function BoardPage() {
     queryFn: async () => (await api.get<{ data: Client[] }>('/clients', {
       params: { activeOnly: true },
     })).data.data,
+  })
+
+  const { data: categories = [] } = useQuery({
+    queryKey: ['invoice-line-categories'],
+    queryFn: async () => (await api.get<{ data: InvoiceLineCategory[] }>('/invoice-line-categories')).data.data,
   })
 
   const invalidate = () => {
@@ -109,6 +119,21 @@ export default function BoardPage() {
     onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
   })
 
+  const addRequest = useMutation({
+    mutationFn: (call: PortCall) => api.post(`/port-calls/${call.id}/requests`, {
+      description: requestDesc,
+      category_id: (!requestCat || requestCat === 'none') ? null : requestCat,
+    }),
+    onSuccess: () => {
+      toast.success(t('common.saved'))
+      setRequestDesc('')
+      setRequestCat('')
+      // Cannot set detail directly here unless backend returns the full PortCall, but we can just invalidate.
+      invalidate()
+    },
+    onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
+  })
+
   const goCreateInvoice = (call: PortCall) => {
     const params = new URLSearchParams({ portCallId: call.id })
     if (call.owner_name) params.set('billedTo', call.owner_name)
@@ -142,7 +167,7 @@ export default function BoardPage() {
         <Input className="max-w-xs" placeholder={t('common.search')} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
       </div>
 
-      <div className="rounded-md border">
+      <div className="rounded-md border hidden md:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -158,10 +183,18 @@ export default function BoardPage() {
           </TableHeader>
           <TableBody>
             {isLoading && (
-              <TableRow><TableCell colSpan={8} className="py-8 text-center text-muted-foreground">{t('common.loading')}</TableCell></TableRow>
+              Array.from({ length: 3 }).map((_, i) => (
+                <TableRow key={i}>
+                  <TableCell colSpan={8} className="py-4"><Skeleton className="h-6 w-full" /></TableCell>
+                </TableRow>
+              ))
             )}
             {!isLoading && rows.length === 0 && (
-              <TableRow><TableCell colSpan={8} className="py-8 text-center text-muted-foreground">{t('common.noData')}</TableCell></TableRow>
+              <TableRow>
+                <TableCell colSpan={8} className="h-48">
+                  <EmptyState icon={<ClipboardList />} title={t('common.noData')} description="No port calls found." />
+                </TableCell>
+              </TableRow>
             )}
             {rows.map((c) => {
               const inv = bestInvoice(c.invoices)
@@ -191,6 +224,48 @@ export default function BoardPage() {
             })}
           </TableBody>
         </Table>
+      </div>
+
+      {/* Mobile Card Layout */}
+      <div className="grid grid-cols-1 gap-4 md:hidden">
+        {isLoading && (
+          Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-32 w-full rounded-md" />
+          ))
+        )}
+        {!isLoading && rows.length === 0 && (
+          <div className="h-48">
+            <EmptyState icon={<ClipboardList />} title={t('common.noData')} description="No port calls found." />
+          </div>
+        )}
+        {rows.map((c) => {
+          const inv = bestInvoice(c.invoices)
+          return (
+            <div key={c.id} className="flex flex-col gap-2 rounded-md border p-4 shadow-sm bg-card">
+              <div className="flex justify-between items-start">
+                <div className="font-medium text-base">
+                  {c.vessel_name}
+                  {c.vessel?.flag && <span className="ml-1 text-xs text-muted-foreground">({c.vessel.flag})</span>}
+                </div>
+                {inv
+                  ? <Badge variant={invoiceChipVariant[inv.status]}>{t(`invoices.${inv.status}`)}</Badge>
+                  : <span className="text-xs text-muted-foreground">{t('board.notInvoiced')}</span>}
+              </div>
+              <div className="text-sm text-muted-foreground flex justify-between">
+                <div>ETA: {formatDate(c.eta)}</div>
+                <div>ETD: {formatDate(c.etd)}</div>
+              </div>
+              <div className="text-sm text-muted-foreground">
+                {c.owner_name ?? '—'}
+              </div>
+              <div className="flex justify-end mt-2">
+                <Button variant="ghost" size="sm" onClick={() => setDetail(c)}>
+                  <Eye className="mr-1 size-4" /> {t('board.details')}
+                </Button>
+              </div>
+            </div>
+          )
+        })}
       </div>
 
       {data && data.last_page > 1 && (
@@ -303,6 +378,31 @@ export default function BoardPage() {
               </div>
             )}
           </div>
+
+          {canPR && detail?.status !== 'lost' && (
+            <div className="space-y-3 pt-2 border-t mt-2">
+              <Label>Add Request (PR)</Label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Input placeholder="Description" value={requestDesc} onChange={(e) => setRequestDesc(e.target.value)} className="flex-1" />
+                <Select value={requestCat} onValueChange={setRequestCat}>
+                  <SelectTrigger className="w-full sm:w-[200px]">
+                    <SelectValue placeholder="Category (Optional)" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">-- No Category --</SelectItem>
+                    {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <Button
+                  variant="outline"
+                  disabled={!requestDesc.trim() || addRequest.isPending}
+                  onClick={() => detail && addRequest.mutate(detail)}
+                >
+                  <FilePlus className="mr-1 size-4" /> Add Request
+                </Button>
+              </div>
+            </div>
+          )}
 
           <DialogFooter className="flex-wrap gap-2">
             {canInvoice && detail && detail.status !== 'lost' && (
