@@ -113,6 +113,16 @@ function AppSidebar() {
             <SidebarGroupContent>
               <SidebarMenu>
                 <SidebarMenuItem>
+                  <NavLink to="/dashboard/executive">
+                    {({ isActive }) => (
+                      <SidebarMenuButton isActive={isActive} tooltip="Executive Dashboard">
+                        <TrendingUp />
+                        <span>Executive Dashboard</span>
+                      </SidebarMenuButton>
+                    )}
+                  </NavLink>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
                   <NavLink to="/reports/revenue">
                     {({ isActive }) => (
                       <SidebarMenuButton isActive={isActive} tooltip={t('nav.revenue')}>

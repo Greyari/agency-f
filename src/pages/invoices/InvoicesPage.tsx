@@ -271,6 +271,25 @@ export default function InvoicesPage() {
     </>
   )
 
+  const handleExport = async (format: 'xlsx' | 'pdf') => {
+    try {
+      const res = await api.get('/invoices/export', {
+        params: { format },
+        responseType: 'blob',
+      })
+      const url = window.URL.createObjectURL(new Blob([res.data]))
+      const link = document.createElement('a')
+      link.href = url
+      link.setAttribute('download', `invoices.${format}`)
+      document.body.appendChild(link)
+      link.click()
+      link.parentNode?.removeChild(link)
+      window.URL.revokeObjectURL(url)
+    } catch (e) {
+      toast.error('Failed to export invoices')
+    }
+  }
+
   const rows = data?.data ?? []
   const linesTotal = lines.reduce((sum, l) => sum + (Number(l.amount) || 0), 0)
 
@@ -281,9 +300,20 @@ export default function InvoicesPage() {
           <h1 className="text-2xl font-semibold">{t('invoices.title')}</h1>
           {data && <p className="text-sm text-muted-foreground">{t('common.total', { count: data.total })}</p>}
         </div>
-        {canWrite && (
-          <Button onClick={openCreate}><Plus className="mr-1 size-4" /> {t('invoices.newInvoice')}</Button>
-        )}
+        <div className="flex gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline"><Download className="mr-2 size-4" /> Export Data</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem onClick={() => handleExport('xlsx')}>Excel (.xlsx)</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExport('pdf')}>PDF (.pdf)</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {canWrite && (
+            <Button onClick={openCreate}><Plus className="mr-1 size-4" /> {t('invoices.newInvoice')}</Button>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">

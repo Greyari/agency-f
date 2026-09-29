@@ -14,6 +14,8 @@ import ReferencePage from '@/pages/reference/ReferencePage'
 import RevenuePage from '@/pages/reports/RevenuePage'
 import UsersPage from '@/pages/users/UsersPage'
 
+import ExecutiveDashboardPage from '@/pages/dashboard/ExecutiveDashboardPage'
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 1000 * 60, retry: 1 } },
 })
@@ -38,6 +40,7 @@ export default function App() {
           <Route path="/" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
+            <Route path="dashboard/executive" element={<ProtectedRoute roles={['Admin', 'Finance']}><ExecutiveDashboardPage /></ProtectedRoute>} />
             <Route path="board" element={<BoardPage />} />
             <Route path="invoices" element={<InvoicesPage />} />
             <Route path="clients" element={<ClientsPage />} />
