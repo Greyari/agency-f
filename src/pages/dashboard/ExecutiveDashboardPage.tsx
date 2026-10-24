@@ -3,6 +3,10 @@ import { api } from '@/api/client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Anchor, ReceiptText } from 'lucide-react'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import { formatMoney } from '@/lib/format'
+
+const CURRENCY_ORDER = ['IDR', 'USD', 'SGD']
+const CURRENCY_COLOR: Record<string, string> = { IDR: '#dc2626', USD: '#2563eb', SGD: '#16a34a' }
 
 interface ProfitData {
   month: string
@@ -22,18 +26,15 @@ export default function ExecutiveDashboardPage() {
     queryFn: async () => (await api.get<ExecStats>('/dashboard/executive')).data,
   })
 
-  const chartData = data?.profitPerMonth.reduce((acc, curr) => {
-    const existing = acc.find((item) => item.month === curr.month)
-    if (existing) {
-      existing[curr.currency] = Number(curr.profit)
-    } else {
-      acc.push({ month: curr.month, [curr.currency]: Number(curr.profit) })
-    }
-    return acc
-  }, [] as any[]) || []
-
-  const currencies = Array.from(new Set(data?.profitPerMonth.map(p => p.currency) || []))
-  const colors = ['#2563eb', '#16a34a', '#dc2626', '#eab308']
+  // One chart per currency: USD, SGD and IDR differ by orders of magnitude, so a shared
+  // Y axis flattens the smaller ones to nothing. Currencies are never summed together.
+  const byCurrency = new Map<string, { month: string; profit: number }[]>()
+  for (const row of data?.profitPerMonth ?? []) {
+    const rows = byCurrency.get(row.currency) ?? []
+    rows.push({ month: row.month, profit: Number(row.profit) })
+    byCurrency.set(row.currency, rows)
+  }
+  const charts = CURRENCY_ORDER.filter((c) => byCurrency.has(c)).map((c) => ({ currency: c, rows: byCurrency.get(c)! }))
 
   return (
     <div className="space-y-6">
@@ -64,32 +65,36 @@ export default function ExecutiveDashboardPage() {
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Profit Per Month</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="h-[400px]">
-            {isLoading ? (
-              <div className="flex h-full items-center justify-center">Loading chart...</div>
-            ) : chartData.length > 0 ? (
+      {isLoading && (
+        <Card>
+          <CardContent className="flex h-[300px] items-center justify-center">Loading chart...</CardContent>
+        </Card>
+      )}
+      {!isLoading && charts.length === 0 && (
+        <Card>
+          <CardContent className="flex h-[300px] items-center justify-center text-muted-foreground">No profit data available</CardContent>
+        </Card>
+      )}
+      {charts.map(({ currency, rows }) => (
+        <Card key={currency}>
+          <CardHeader>
+            <CardTitle>Profit Per Month · {currency}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="h-[300px]">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                <BarChart data={rows} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="month" />
-                  <YAxis />
-                  <Tooltip />
-                  {currencies.map((currency, index) => (
-                    <Bar key={currency} dataKey={currency} fill={colors[index % colors.length]} />
-                  ))}
+                  <YAxis tickFormatter={(v: number) => v.toLocaleString()} />
+                  <Tooltip formatter={(v) => formatMoney(currency, Number(v))} />
+                  <Bar dataKey="profit" name={currency} fill={CURRENCY_COLOR[currency] ?? '#2563eb'} />
                 </BarChart>
               </ResponsiveContainer>
-            ) : (
-              <div className="flex h-full items-center justify-center text-muted-foreground">No profit data available</div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+            </div>
+          </CardContent>
+        </Card>
+      ))}
     </div>
   )
 }
