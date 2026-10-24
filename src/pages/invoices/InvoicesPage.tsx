@@ -628,7 +628,7 @@ export default function InvoicesPage() {
                 <SelectValue placeholder="Select target invoice" />
               </SelectTrigger>
               <SelectContent>
-                {portCallInvoices.filter(inv => inv.id !== editing?.id).map((inv) => (
+                {portCallInvoices.filter(inv => inv.id !== editing?.id && inv.status !== 'paid').map((inv) => (
                   <SelectItem key={inv.id} value={inv.id}>{inv.invoice_number} ({t(`invoices.${inv.type}`)})</SelectItem>
                 ))}
               </SelectContent>
