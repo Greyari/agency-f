@@ -36,11 +36,15 @@ const invoiceChipVariant: Record<string, 'outline' | 'secondary' | 'default'> = 
   draft: 'outline', sent: 'default', paid: 'secondary',
 }
 
-/** The most advanced invoice on a call drives the row chip. */
+/**
+ * The most advanced invoice on a call drives the row chip. Every call is born with an
+ * empty master draft, so a draft only counts once it has a line.
+ */
 function bestInvoice(invoices?: InvoiceSummary[]): InvoiceSummary | null {
-  if (!invoices?.length) return null
+  const started = (invoices ?? []).filter((i) => i.status !== 'draft' || i.lines_count > 0)
+  if (!started.length) return null
   const rank = { paid: 3, sent: 2, draft: 1 }
-  return [...invoices].sort((a, b) => rank[b.status] - rank[a.status])[0]
+  return [...started].sort((a, b) => rank[b.status] - rank[a.status])[0]
 }
 
 export default function BoardPage() {

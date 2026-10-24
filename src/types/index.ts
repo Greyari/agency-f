@@ -79,6 +79,7 @@ export interface InvoiceSummary {
   currency: 'USD' | 'SGD' | 'IDR'
   status: 'draft' | 'sent' | 'paid'
   total: string
+  lines_count: number
 }
 
 export interface PortCall {
