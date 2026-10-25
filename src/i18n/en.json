@@ -30,6 +30,17 @@
     "passwordMismatch": "The new passwords do not match.",
     "passwordChanged": "Password changed. Other sessions have been signed out."
   },
+  "select": {
+    "placeholder": "Select…",
+    "searchPlaceholder": "Type to search…",
+    "noResults": "No results.",
+    "loading": "Loading…",
+    "loadingMore": "Loading more…",
+    "error": "Could not load the list.",
+    "retry": "Retry",
+    "clear": "Clear selection",
+    "narrowDown": "Showing the first {{count}} — type to narrow down."
+  },
   "common": {
     "search": "Search…",
     "add": "Add",

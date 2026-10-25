@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -6,9 +6,10 @@ import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { getErrorMessage } from '@/lib/errors'
 import { formatDate } from '@/lib/format'
+import { categoryToOption, clientLookup } from '@/lib/lookups'
 import { useDirty } from '@/hooks/use-dirty'
 import { useCanWriteOps, useCanWriteFinance, useCanWritePR, useIsAdmin } from '@/store/auth'
-import type { Client, InvoiceSummary, Paginated, PortCall, InvoiceLineCategory } from '@/types'
+import type { InvoiceSummary, Paginated, PortCall, InvoiceLineCategory } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -22,15 +23,16 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select'
-import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Plus, Eye, Anchor, Ship as ShipIcon, XCircle, MessageSquarePlus, ReceiptText, FilePlus, ClipboardList, Pencil, Trash2 } from 'lucide-react'
+
+// Module-level so the option source keeps one identity across renders.
+const activeClientLookup = clientLookup(true)
 
 const emptyForm = {
   vesselName: '', flag: '', grt: '', ownerId: '', ownerName: '',
@@ -83,17 +85,11 @@ export default function BoardPage() {
     })).data,
   })
 
-  const { data: clients = [] } = useQuery({
-    queryKey: ['clients', { activeOnly: true }],
-    queryFn: async () => (await api.get<{ data: Client[] }>('/clients', {
-      params: { activeOnly: true },
-    })).data.data,
-  })
-
-  const { data: categories = [] } = useQuery({
+  const { data: categories = [], isLoading: categoriesLoading, isError: categoriesError, refetch: refetchCategories } = useQuery({
     queryKey: ['invoice-line-categories'],
     queryFn: async () => (await api.get<{ data: InvoiceLineCategory[] }>('/invoice-line-categories')).data.data,
   })
+  const categoryOptions = useMemo(() => categories.map(categoryToOption), [categories])
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['port-calls'] })
@@ -332,15 +328,14 @@ export default function BoardPage() {
             </div>
             <div className="grid gap-2">
               <Label>{t('board.client')}</Label>
-              <Select
-                value={form.ownerId || undefined}
-                onValueChange={(v) => setForm((f) => ({ ...f, ownerId: v, ownerName: clients.find((o) => o.id === v)?.name ?? '' }))}
-              >
-                <SelectTrigger><SelectValue placeholder={t('board.noClient')} /></SelectTrigger>
-                <SelectContent>
-                  {clients.map((o) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                {...activeClientLookup}
+                aria-label={t('board.client')}
+                placeholder={t('board.noClient')}
+                clearable
+                value={form.ownerId || null}
+                onChange={(v, option) => setForm((f) => ({ ...f, ownerId: v ?? '', ownerName: option?.label ?? '' }))}
+              />
             </div>
             <div className="grid gap-2">
               <Label>{t('board.flag')}</Label>
@@ -427,15 +422,18 @@ export default function BoardPage() {
               <Label>{t('board.requestSection')}</Label>
               <div className="flex flex-col sm:flex-row gap-2">
                 <Input placeholder={t('board.requestDescription')} value={requestDesc} onChange={(e) => setRequestDesc(e.target.value)} className="flex-1" />
-                <Select value={requestCat} onValueChange={setRequestCat}>
-                  <SelectTrigger className="w-full sm:w-[200px]">
-                    <SelectValue placeholder={t('board.requestCategory')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">{t('invoices.noCategory')}</SelectItem>
-                    {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <SearchableSelect
+                  className="w-full sm:w-[200px]"
+                  aria-label={t('board.requestCategory')}
+                  placeholder={t('board.requestCategory')}
+                  options={categoryOptions}
+                  isLoading={categoriesLoading}
+                  isError={categoriesError}
+                  onRetry={() => void refetchCategories()}
+                  clearable
+                  value={requestCat || null}
+                  onChange={(v) => setRequestCat(v ?? '')}
+                />
                 <Button
                   variant="outline"
                   disabled={!requestDesc.trim() || addRequest.isPending}

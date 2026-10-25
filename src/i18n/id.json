@@ -30,6 +30,17 @@
     "passwordMismatch": "Kata sandi baru tidak sama.",
     "passwordChanged": "Kata sandi diganti. Sesi lain sudah dikeluarkan."
   },
+  "select": {
+    "placeholder": "Pilih…",
+    "searchPlaceholder": "Ketik untuk mencari…",
+    "noResults": "Tidak ada hasil.",
+    "loading": "Memuat…",
+    "loadingMore": "Memuat lagi…",
+    "error": "Gagal memuat daftar.",
+    "retry": "Coba lagi",
+    "clear": "Hapus pilihan",
+    "narrowDown": "Menampilkan {{count}} pertama — ketik untuk mempersempit."
+  },
   "common": {
     "search": "Cari…",
     "add": "Tambah",

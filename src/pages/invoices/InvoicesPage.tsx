@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
@@ -6,9 +6,10 @@ import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { getErrorMessage } from '@/lib/errors'
 import { formatDate, formatMoney } from '@/lib/format'
+import { categoryToOption, clientLookup, invoicablePortCallLookup } from '@/lib/lookups'
 import { useDirty } from '@/hooks/use-dirty'
 import { useCanWriteFinance, useIsAdmin } from '@/store/auth'
-import type { Client, Invoice, InvoiceLine, Paginated, PortCall, InvoiceLineCategory, InvoiceLineAttachment } from '@/types'
+import type { Invoice, InvoiceLine, Paginated, InvoiceLineCategory, InvoiceLineAttachment } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -31,6 +32,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import {
@@ -40,6 +42,10 @@ import {
 const statusVariant: Record<string, 'outline' | 'secondary' | 'default'> = {
   draft: 'outline', sent: 'default', paid: 'secondary',
 }
+
+// Module-level so the option sources keep one identity across renders.
+const portCallLookup = invoicablePortCallLookup()
+const activeClientLookup = clientLookup(true)
 
 const emptyHeader = {
   portCallId: '', clientId: '', invoiceNumber: '', type: 'proforma', currency: 'USD',
@@ -118,26 +124,11 @@ export default function InvoicesPage() {
     })).data,
   })
 
-  const { data: calls = [] } = useQuery({
-    queryKey: ['port-calls', 'select'],
-    queryFn: async () => {
-      const [ongoing, departed] = await Promise.all([
-        api.get<Paginated<PortCall>>('/port-calls', { params: { status: 'ongoing', perPage: 100 } }),
-        api.get<Paginated<PortCall>>('/port-calls', { params: { status: 'departed', perPage: 100 } }),
-      ])
-      return [...ongoing.data.data, ...departed.data.data]
-    },
-  })
-
-  const { data: clients = [] } = useQuery({
-    queryKey: ['clients', { activeOnly: true }],
-    queryFn: async () => (await api.get<{ data: Client[] }>('/clients', { params: { activeOnly: true } })).data.data,
-  })
-
-  const { data: categories = [] } = useQuery({
+  const { data: categories = [], isLoading: categoriesLoading, isError: categoriesError, refetch: refetchCategories } = useQuery({
     queryKey: ['invoice-line-categories'],
     queryFn: async () => (await api.get<{ data: InvoiceLineCategory[] }>('/invoice-line-categories')).data.data,
   })
+  const categoryOptions = useMemo(() => categories.map(categoryToOption), [categories])
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['invoices'] })
@@ -482,14 +473,13 @@ export default function InvoicesPage() {
               </div>
               <div className="grid gap-2 sm:col-span-2">
                 <Label>{t('invoices.portCall')} *</Label>
-                <Select value={header.portCallId || undefined} onValueChange={(v) => setHeader((h) => ({ ...h, portCallId: v }))}>
-                  <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
-                  <SelectContent>
-                    {calls.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>{c.vessel_name} · {formatDate(c.eta)}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <SearchableSelect
+                  {...portCallLookup}
+                  aria-label={t('invoices.portCall')}
+                  placeholder="—"
+                  value={header.portCallId || null}
+                  onChange={(v) => setHeader((h) => ({ ...h, portCallId: v ?? '' }))}
+                />
               </div>
               <div className="grid gap-2">
                 <Label>{t('invoices.type')}</Label>
@@ -518,15 +508,14 @@ export default function InvoicesPage() {
               </div>
               <div className="grid gap-2 sm:col-span-2">
                 <Label>{t('invoices.client')}</Label>
-                <Select
-                  value={header.clientId || undefined}
-                  onValueChange={(v) => setHeader((h) => ({ ...h, clientId: v, billedTo: h.billedTo || (clients.find((c) => c.id === v)?.name ?? '') }))}
-                >
-                  <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
-                  <SelectContent>
-                    {clients.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <SearchableSelect
+                  {...activeClientLookup}
+                  aria-label={t('invoices.client')}
+                  placeholder="—"
+                  clearable
+                  value={header.clientId || null}
+                  onChange={(v, option) => setHeader((h) => ({ ...h, clientId: v ?? '', billedTo: h.billedTo || (option?.label ?? '') }))}
+                />
               </div>
               <div className="grid gap-2">
                 <Label>{t('invoices.billedTo')}</Label>
@@ -550,15 +539,18 @@ export default function InvoicesPage() {
                       value={l.description}
                       onChange={(e) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, description: e.target.value } : x))}
                     />
-                    <Select value={l.category_id || 'none'} onValueChange={(v) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, category_id: v === 'none' ? null : v } : x))}>
-                      <SelectTrigger className="w-[160px]">
-                        <SelectValue placeholder={t('invoices.category')} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">{t('invoices.noCategory')}</SelectItem>
-                        {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                    <SearchableSelect
+                      className="w-[160px]"
+                      aria-label={t('invoices.category')}
+                      placeholder={t('invoices.noCategory')}
+                      options={categoryOptions}
+                      isLoading={categoriesLoading}
+                      isError={categoriesError}
+                      onRetry={() => void refetchCategories()}
+                      clearable
+                      value={l.category_id || null}
+                      onChange={(v) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, category_id: v } : x))}
+                    />
                     <Input
                       className="w-28"
                       type="number"
