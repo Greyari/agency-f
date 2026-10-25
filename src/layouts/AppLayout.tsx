@@ -65,7 +65,7 @@ function AppSidebar() {
             <Anchor className="size-4" />
           </div>
           <div className="grid flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="truncate font-semibold">Agency</span>
+            <span className="truncate font-semibold">{t('auth.title')}</span>
             <span className="truncate text-xs text-muted-foreground">PT. AST</span>
           </div>
         </div>
@@ -118,9 +118,9 @@ function AppSidebar() {
                 <SidebarMenuItem>
                   <NavLink to="/dashboard/executive">
                     {({ isActive }) => (
-                      <SidebarMenuButton isActive={isActive} tooltip="Executive Dashboard">
+                      <SidebarMenuButton isActive={isActive} tooltip={t('nav.executive')}>
                         <TrendingUp />
-                        <span>Executive Dashboard</span>
+                        <span>{t('nav.executive')}</span>
                       </SidebarMenuButton>
                     )}
                   </NavLink>

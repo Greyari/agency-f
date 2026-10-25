@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { api } from '@/api/client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Anchor, ReceiptText } from 'lucide-react'
@@ -21,6 +22,7 @@ interface ExecStats {
 }
 
 export default function ExecutiveDashboardPage() {
+  const { t } = useTranslation()
   const { data, isLoading } = useQuery({
     queryKey: ['executive-dashboard'],
     queryFn: async () => (await api.get<ExecStats>('/dashboard/executive')).data,
@@ -39,14 +41,14 @@ export default function ExecutiveDashboardPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Executive Dashboard</h1>
-        <p className="text-sm text-muted-foreground">High-level financial and operational overview.</p>
+        <h1 className="text-2xl font-semibold">{t('executive.title')}</h1>
+        <p className="text-sm text-muted-foreground">{t('executive.subtitle')}</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active Port Calls</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('executive.activePortCalls')}</CardTitle>
             <Anchor className="size-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
@@ -56,7 +58,7 @@ export default function ExecutiveDashboardPage() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Unpaid Invoices</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('executive.unpaidInvoices')}</CardTitle>
             <ReceiptText className="size-4 text-amber-600" />
           </CardHeader>
           <CardContent>
@@ -67,18 +69,18 @@ export default function ExecutiveDashboardPage() {
 
       {isLoading && (
         <Card>
-          <CardContent className="flex h-[300px] items-center justify-center">Loading chart...</CardContent>
+          <CardContent className="flex h-[300px] items-center justify-center">{t('common.loading')}</CardContent>
         </Card>
       )}
       {!isLoading && charts.length === 0 && (
         <Card>
-          <CardContent className="flex h-[300px] items-center justify-center text-muted-foreground">No profit data available</CardContent>
+          <CardContent className="flex h-[300px] items-center justify-center text-muted-foreground">{t('executive.noProfit')}</CardContent>
         </Card>
       )}
       {charts.map(({ currency, rows }) => (
         <Card key={currency}>
           <CardHeader>
-            <CardTitle>Profit Per Month · {currency}</CardTitle>
+            <CardTitle>{t('executive.profitPerMonth', { currency })}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="h-[300px]">

@@ -121,16 +121,16 @@ export default function RevenuePage() {
       </div>
 
       <div>
-        <h2 className="mb-2 text-lg font-semibold">Profit by Category</h2>
+        <h2 className="mb-2 text-lg font-semibold">{t('reports.profitTitle')}</h2>
         <div className="rounded-md border">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Category</TableHead>
-                <TableHead>Currency</TableHead>
-                <TableHead className="text-right">Total Amount</TableHead>
-                <TableHead className="text-right">Total Cost</TableHead>
-                <TableHead className="text-right">Profit</TableHead>
+                <TableHead>{t('reports.category')}</TableHead>
+                <TableHead>{t('reports.currency')}</TableHead>
+                <TableHead className="text-right">{t('reports.totalAmount')}</TableHead>
+                <TableHead className="text-right">{t('reports.totalCost')}</TableHead>
+                <TableHead className="text-right">{t('reports.profit')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -139,7 +139,8 @@ export default function RevenuePage() {
               )}
               {byCategory.map((r, i) => (
                 <TableRow key={`${r.category}-${r.currency}-${i}`}>
-                  <TableCell className="font-medium">{r.category}</TableCell>
+                  {/* The API labels lines without a category 'Uncategorized'. */}
+                  <TableCell className="font-medium">{r.category === 'Uncategorized' ? t('reports.uncategorized') : r.category}</TableCell>
                   <TableCell>{r.currency}</TableCell>
                   <TableCell className="text-right">{formatMoney(r.currency, r.total_amount)}</TableCell>
                   <TableCell className="text-right text-destructive">{formatMoney(r.currency, r.total_cost)}</TableCell>

@@ -138,7 +138,7 @@ export default function ClientsPage() {
             {!isLoading && !isError && rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="h-48">
-                  <EmptyState icon={<FolderOpen />} title={t('common.noData')} description="No clients found." />
+                  <EmptyState icon={<FolderOpen />} title={t('common.noData')} description={t('clients.noClients')} />
                 </TableCell>
               </TableRow>
             )}

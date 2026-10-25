@@ -11,6 +11,7 @@
     "vessels": "Kapal",
     "reports": "Laporan",
     "revenue": "Pendapatan",
+    "executive": "Dasbor Eksekutif",
     "users": "Pengguna"
   },
   "auth": {
@@ -59,7 +60,10 @@
     "name": "Nama",
     "date": "Tanggal",
     "notes": "Catatan",
-    "print": "Cetak"
+    "print": "Cetak",
+    "upload": "Unggah",
+    "download": "Unduh",
+    "view": "Lihat"
   },
   "dashboard": {
     "welcome": "Selamat datang, {{name}}",
@@ -71,10 +75,18 @@
     "unpaid": "Invoice menunggu pembayaran",
     "draft": "Invoice draf"
   },
+  "executive": {
+    "title": "Dasbor Eksekutif",
+    "subtitle": "Ringkasan keuangan dan operasional.",
+    "activePortCalls": "Kunjungan kapal aktif",
+    "unpaidInvoices": "Invoice belum lunas",
+    "profitPerMonth": "Laba per bulan · {{currency}}",
+    "noProfit": "Belum ada data laba."
+  },
   "board": {
     "title": "Kunjungan Kapal",
-    "newCall": "Kunjungan baru",
-    "editCall": "Ubah kunjungan",
+    "newCall": "Kunjungan kapal baru",
+    "editCall": "Ubah kunjungan kapal",
     "vessel": "Kapal",
     "flag": "Bendera",
     "grt": "GRT",
@@ -99,6 +111,11 @@
     "markLost": "Tandai batal",
     "details": "Detail",
     "noClient": "Belum ada klien",
+    "noCalls": "Tidak ada kunjungan kapal.",
+    "requestSection": "Tambah permintaan (PR)",
+    "requestDescription": "Deskripsi permintaan",
+    "requestCategory": "Kategori (opsional)",
+    "addRequest": "Tambah permintaan",
     "vesselEditedElsewhere": "Nama kapal, bendera dan GRT diubah di halaman Kapal Tamu.",
     "confirmDeleteTitle": "Hapus kunjungan kapal ini?",
     "confirmDeleteBody": "Kunjungan kapal dan draft invoice kosongnya dihapus. Kunjungan kapal yang punya baris invoice, atau invoice terkirim/lunas, tidak bisa dihapus."
@@ -110,7 +127,7 @@
     "viewInvoice": "Detail invoice",
     "number": "No. invoice",
     "suggestNumber": "Usulkan berikutnya",
-    "portCall": "Kunjungan",
+    "portCall": "Kunjungan Kapal",
     "client": "Klien",
     "type": "Tipe",
     "currency": "Mata uang",
@@ -120,8 +137,11 @@
     "lines": "Rincian",
     "addLine": "Tambah baris",
     "description": "Deskripsi",
-    "amount": "Jumlah",
-    "proforma": "Proforma",
+    "amount": "Tagihan",
+    "category": "Kategori",
+    "noCategory": "— Tanpa kategori —",
+    "costOptional": "HPP (opsional)",
+    "proforma": "Proforma / PDA",
     "final": "Final",
     "draft": "Draf",
     "sent": "Terkirim",
@@ -133,6 +153,20 @@
     "convertToFinal": "Buat final",
     "view": "Lihat / cetak",
     "none": "—",
+    "noInvoices": "Tidak ada invoice.",
+    "export": "Ekspor data",
+    "exportFailed": "Invoice gagal diekspor.",
+    "attachments": "Lampiran",
+    "downloadFailed": "Lampiran gagal diunduh.",
+    "moveLine": "Pindahkan ke invoice lain",
+    "moveLineTitle": "Pindahkan baris ke invoice lain",
+    "moveLinePrompt": "Pilih invoice tujuan untuk baris ini:",
+    "moveLineTarget": "Pilih invoice tujuan",
+    "moveLineConfirm": "Pindahkan baris",
+    "tabDetails": "Detail",
+    "tabActivity": "Riwayat aktivitas",
+    "noActivity": "Belum ada riwayat aktivitas.",
+    "system": "Sistem",
     "confirmDeleteTitle": "Hapus invoice ini?",
     "confirmDeleteBody": "Invoice beserta barisnya dihapus dan nomornya bisa dipakai lagi. Invoice lunas tidak bisa dihapus."
   },
@@ -147,13 +181,16 @@
     "contactPhone": "Telepon",
     "billingAddress": "Alamat penagihan",
     "synced": "Tersinkron dengan Master Data",
-    "localOnly": "Lokal saja"
+    "localOnly": "Lokal saja",
+    "noClients": "Tidak ada klien."
   },
   "reference": {
     "vessels": "Kapal Tamu",
     "invoiceLineCategories": "Kategori Invoice Line",
     "flag": "Bendera",
     "grt": "GRT",
+    "unknownTable": "Tabel referensi tidak dikenal.",
+    "noRows": "Tidak ada data referensi.",
     "confirmDeleteCategoryBody": "Kategori dihapus permanen. Kategori yang sudah dipakai baris invoice tidak bisa dihapus."
   },
   "reports": {
@@ -167,7 +204,14 @@
     "invoiceCount": "Invoice",
     "byCurrency": "Per mata uang",
     "byClient": "Per klien",
-    "client": "Klien"
+    "client": "Klien",
+    "profitTitle": "Laba per kategori",
+    "category": "Kategori",
+    "currency": "Mata uang",
+    "totalAmount": "Total tagihan",
+    "totalCost": "Total HPP",
+    "profit": "Laba",
+    "uncategorized": "Tanpa kategori"
   },
   "users": {
     "title": "Pengguna",
@@ -181,6 +225,7 @@
     "lastLogin": "Login terakhir",
     "password": "Kata sandi",
     "passwordHint": "Kosongkan untuk dibuat otomatis",
-    "generatedPassword": "Kata sandi otomatis (salin sekarang — hanya tampil sekali)"
+    "generatedPassword": "Kata sandi otomatis (salin sekarang — hanya tampil sekali)",
+    "noUsers": "Tidak ada pengguna."
   }
 }

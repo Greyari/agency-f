@@ -121,7 +121,7 @@ export default function ReferencePage() {
     onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
   })
 
-  if (!config) return <p className="text-muted-foreground">Unknown reference table.</p>
+  if (!config) return <p className="text-muted-foreground">{t('reference.unknownTable')}</p>
 
   const openCreate = () => { setEditing(null); setForm(emptyForm); setDialogOpen(true) }
   const openEdit = (row: ReferenceRow) => {
@@ -166,7 +166,7 @@ export default function ReferencePage() {
             {!isLoading && rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={columns} className="h-48">
-                  <EmptyState icon={<Database />} title={t('common.noData')} description="No reference data found." />
+                  <EmptyState icon={<Database />} title={t('common.noData')} description={t('reference.noRows')} />
                 </TableCell>
               </TableRow>
             )}

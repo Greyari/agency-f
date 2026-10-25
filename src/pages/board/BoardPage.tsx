@@ -232,7 +232,7 @@ export default function BoardPage() {
             {!isLoading && rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={8} className="h-48">
-                  <EmptyState icon={<ClipboardList />} title={t('common.noData')} description="No port calls found." />
+                  <EmptyState icon={<ClipboardList />} title={t('common.noData')} description={t('board.noCalls')} />
                 </TableCell>
               </TableRow>
             )}
@@ -275,7 +275,7 @@ export default function BoardPage() {
         )}
         {!isLoading && rows.length === 0 && (
           <div className="h-48">
-            <EmptyState icon={<ClipboardList />} title={t('common.noData')} description="No port calls found." />
+            <EmptyState icon={<ClipboardList />} title={t('common.noData')} description={t('board.noCalls')} />
           </div>
         )}
         {rows.map((c) => {
@@ -292,8 +292,8 @@ export default function BoardPage() {
                   : <span className="text-xs text-muted-foreground">{t('board.notInvoiced')}</span>}
               </div>
               <div className="text-sm text-muted-foreground flex justify-between">
-                <div>ETA: {formatDate(c.eta)}</div>
-                <div>ETD: {formatDate(c.etd)}</div>
+                <div>{t('board.eta')}: {formatDate(c.eta)}</div>
+                <div>{t('board.etd')}: {formatDate(c.etd)}</div>
               </div>
               <div className="text-sm text-muted-foreground">
                 {c.owner_name ?? '—'}
@@ -388,7 +388,7 @@ export default function BoardPage() {
           <DialogHeader>
             <DialogTitle>{detail?.vessel_name}</DialogTitle>
             <DialogDescription>
-              {detail?.owner_name ?? '—'} · ETA {formatDate(detail?.eta)} · {detail?.location ?? '—'} · PIC {detail?.pic_internal ?? '—'}
+              {detail?.owner_name ?? '—'} · {t('board.eta')} {formatDate(detail?.eta)} · {detail?.location ?? '—'} · {t('board.pic')} {detail?.pic_internal ?? '—'}
             </DialogDescription>
           </DialogHeader>
 
@@ -422,15 +422,15 @@ export default function BoardPage() {
 
           {canPR && detail?.status !== 'lost' && (
             <div className="space-y-3 pt-2 border-t mt-2">
-              <Label>Add Request (PR)</Label>
+              <Label>{t('board.requestSection')}</Label>
               <div className="flex flex-col sm:flex-row gap-2">
-                <Input placeholder="Description" value={requestDesc} onChange={(e) => setRequestDesc(e.target.value)} className="flex-1" />
+                <Input placeholder={t('board.requestDescription')} value={requestDesc} onChange={(e) => setRequestDesc(e.target.value)} className="flex-1" />
                 <Select value={requestCat} onValueChange={setRequestCat}>
                   <SelectTrigger className="w-full sm:w-[200px]">
-                    <SelectValue placeholder="Category (Optional)" />
+                    <SelectValue placeholder={t('board.requestCategory')} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">-- No Category --</SelectItem>
+                    <SelectItem value="none">{t('invoices.noCategory')}</SelectItem>
                     {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
@@ -439,7 +439,7 @@ export default function BoardPage() {
                   disabled={!requestDesc.trim() || addRequest.isPending}
                   onClick={() => detail && addRequest.mutate(detail)}
                 >
-                  <FilePlus className="mr-1 size-4" /> Add Request
+                  <FilePlus className="mr-1 size-4" /> {t('board.addRequest')}
                 </Button>
               </div>
             </div>

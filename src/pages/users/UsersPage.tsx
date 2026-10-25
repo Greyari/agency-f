@@ -117,7 +117,7 @@ export default function UsersPage() {
             {!isLoading && rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="h-48">
-                  <EmptyState icon={<Users />} title={t('common.noData')} description="No users found." />
+                  <EmptyState icon={<Users />} title={t('common.noData')} description={t('users.noUsers')} />
                 </TableCell>
               </TableRow>
             )}

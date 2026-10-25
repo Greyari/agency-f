@@ -45,21 +45,30 @@ const emptyHeader = {
   invoiceDate: '', billedTo: '', notes: '',
 }
 
+/** One spatie/laravel-activitylog row as GET /invoices/{id}/activities returns it. */
+interface ActivityLog {
+  id: string | number
+  description: string
+  created_at: string
+  causer?: { name: string } | null
+}
+
 function ActivityLogViewer({ invoiceId }: { invoiceId: string }) {
+  const { t } = useTranslation()
   const { data, isLoading } = useQuery({
     queryKey: ['invoice-activities', invoiceId],
-    queryFn: async () => (await api.get<{ data: any[] }>(`/invoices/${invoiceId}/activities`)).data.data,
+    queryFn: async () => (await api.get<{ data: ActivityLog[] }>(`/invoices/${invoiceId}/activities`)).data.data,
   })
 
-  if (isLoading) return <div className="p-4 text-center text-sm text-muted-foreground">Loading activities...</div>
-  if (!data || data.length === 0) return <div className="p-4 text-center text-sm text-muted-foreground">No activity history found.</div>
+  if (isLoading) return <div className="p-4 text-center text-sm text-muted-foreground">{t('common.loading')}</div>
+  if (!data || data.length === 0) return <div className="p-4 text-center text-sm text-muted-foreground">{t('invoices.noActivity')}</div>
 
   return (
     <div className="space-y-4 pt-2 max-h-[60vh] overflow-y-auto">
       {data.map((log) => (
         <div key={log.id} className="text-sm border-b pb-2">
           <div className="flex justify-between items-center mb-1">
-            <span className="font-semibold">{log.causer?.name ?? 'System'}</span>
+            <span className="font-semibold">{log.causer?.name ?? t('invoices.system')}</span>
             <span className="text-xs text-muted-foreground">{new Date(log.created_at).toLocaleString()}</span>
           </div>
           <div className="text-muted-foreground">{log.description}</div>
@@ -210,7 +219,7 @@ export default function InvoicesPage() {
   const deleteAttachment = useMutation({
     mutationFn: (attachmentId: string) => api.delete(`/invoice-line-attachments/${attachmentId}`),
     onSuccess: (_, attachmentId) => {
-      toast.success(t('common.deleted') || 'Deleted')
+      toast.success(t('common.deleted'))
       setLines((ls) => ls.map((l) => ({
         ...l,
         attachments: l.attachments?.filter((a) => a.id !== attachmentId)
@@ -277,7 +286,7 @@ export default function InvoicesPage() {
       )}
       {canWrite && (inv.status === 'paid' || inv.status === 'sent') && (
         <DropdownMenuItem onClick={() => setInvoiceStatus.mutate({ invoice: inv, next: 'draft' })}>
-          <Unlock className="mr-2 size-4" /> {t('invoices.markDraft')}
+          <Unlock className="mr-2 size-4" /> {t('invoices.revertToDraft')}
         </DropdownMenuItem>
       )}
       {isAdmin && inv.status !== 'paid' && (
@@ -302,8 +311,9 @@ export default function InvoicesPage() {
       link.click()
       link.parentNode?.removeChild(link)
       window.URL.revokeObjectURL(url)
-    } catch (e) {
-      toast.error('Failed to export invoices')
+    } catch {
+      // The response is a blob, so there is no JSON error message to show.
+      toast.error(t('invoices.exportFailed'))
     }
   }
 
@@ -320,7 +330,7 @@ export default function InvoicesPage() {
         <div className="flex gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline"><Download className="mr-2 size-4" /> Export Data</Button>
+              <Button variant="outline"><Download className="mr-2 size-4" /> {t('invoices.export')}</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent>
               <DropdownMenuItem onClick={() => handleExport('xlsx')}>Excel (.xlsx)</DropdownMenuItem>
@@ -369,7 +379,7 @@ export default function InvoicesPage() {
             {!isLoading && rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7} className="h-48">
-                  <EmptyState icon={<FileText />} title={t('common.noData')} description="No invoices found." />
+                  <EmptyState icon={<FileText />} title={t('common.noData')} description={t('invoices.noInvoices')} />
                 </TableCell>
               </TableRow>
             )}
@@ -406,7 +416,7 @@ export default function InvoicesPage() {
         )}
         {!isLoading && rows.length === 0 && (
           <div className="h-48">
-            <EmptyState icon={<FileText />} title={t('common.noData')} description="No invoices found." />
+            <EmptyState icon={<FileText />} title={t('common.noData')} description={t('invoices.noInvoices')} />
           </div>
         )}
         {rows.map((inv) => (
@@ -536,10 +546,10 @@ export default function InvoicesPage() {
                     />
                     <Select value={l.category_id || 'none'} onValueChange={(v) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, category_id: v === 'none' ? null : v } : x))}>
                       <SelectTrigger className="w-[160px]">
-                        <SelectValue placeholder="Category" />
+                        <SelectValue placeholder={t('invoices.category')} />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="none">-- No Category --</SelectItem>
+                        <SelectItem value="none">{t('invoices.noCategory')}</SelectItem>
                         {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
@@ -547,7 +557,7 @@ export default function InvoicesPage() {
                       className="w-28"
                       type="number"
                       step="0.01"
-                      placeholder="Cost (Opt)"
+                      placeholder={t('invoices.costOptional')}
                       value={l.cost ?? ''}
                       onChange={(e) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, cost: e.target.value } : x))}
                     />
@@ -565,7 +575,7 @@ export default function InvoicesPage() {
                       </Button>
                     )}
                     {l.id && (
-                      <Button type="button" variant="ghost" size="icon" className="shrink-0 text-blue-500" title="Move to another invoice" onClick={() => setSplittingLine(l)}>
+                      <Button type="button" variant="ghost" size="icon" className="shrink-0 text-blue-500" title={t('invoices.moveLine')} onClick={() => setSplittingLine(l)}>
                         <ArrowRightLeft className="size-4" />
                       </Button>
                     )}
@@ -573,7 +583,7 @@ export default function InvoicesPage() {
                   {l.id && (
                     <div className="flex flex-col gap-1 pl-1 pr-1 pb-1">
                       <div className="flex items-center gap-2">
-                        <Label className="text-xs text-muted-foreground flex items-center gap-1"><Paperclip className="size-3" /> Attachments</Label>
+                        <Label className="text-xs text-muted-foreground flex items-center gap-1"><Paperclip className="size-3" /> {t('invoices.attachments')}</Label>
                         <Label className="cursor-pointer mb-0">
                           <input
                             type="file"
@@ -584,24 +594,24 @@ export default function InvoicesPage() {
                               e.target.value = ''
                             }}
                           />
-                          <Badge variant="outline" className="cursor-pointer hover:bg-accent"><Upload className="size-3 mr-1" /> Upload</Badge>
+                          <Badge variant="outline" className="cursor-pointer hover:bg-accent"><Upload className="size-3 mr-1" /> {t('common.upload')}</Badge>
                         </Label>
                       </div>
                       <div className="flex flex-wrap gap-2 mt-1">
                         {l.attachments?.map((att) => (
                           <div key={att.id} className="flex items-center gap-1 border rounded-md px-2 py-1 bg-muted/50 text-xs">
                             <span className="truncate max-w-[200px]" title={att.file_name}>{att.file_name}</span>
-                            <button type="button" title="Download" className="text-blue-500 hover:text-blue-600 inline-flex items-center" onClick={async () => {
+                            <button type="button" title={t('common.download')} className="text-blue-500 hover:text-blue-600 inline-flex items-center" onClick={async () => {
                               try {
                                 const { data } = await api.get<{ url: string }>(`/invoice-line-attachments/${att.id}/download`)
                                 window.open(data.url, '_blank')
-                              } catch (e) {
-                                toast.error('Failed to download attachment')
+                              } catch {
+                                toast.error(t('invoices.downloadFailed'))
                               }
                             }}>
                               <Download className="size-3" />
                             </button>
-                            <button type="button" className="text-destructive hover:text-red-600 inline-flex items-center" title="Delete" onClick={() => deleteAttachment.mutate(att.id)}>
+                            <button type="button" className="text-destructive hover:text-red-600 inline-flex items-center" title={t('common.delete')} onClick={() => deleteAttachment.mutate(att.id)}>
                               <X className="size-3" />
                             </button>
                           </div>
@@ -635,14 +645,14 @@ export default function InvoicesPage() {
       <Dialog open={!!splittingLine} onOpenChange={(o) => !o && setSplittingLine(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Move Line to Another Invoice</DialogTitle>
+            <DialogTitle>{t('invoices.moveLineTitle')}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            <p className="text-sm">Select the target invoice for this line:</p>
+            <p className="text-sm">{t('invoices.moveLinePrompt')}</p>
             <p className="text-sm font-semibold">{splittingLine?.description}</p>
             <Select value={targetInvoiceId} onValueChange={setTargetInvoiceId}>
               <SelectTrigger>
-                <SelectValue placeholder="Select target invoice" />
+                <SelectValue placeholder={t('invoices.moveLineTarget')} />
               </SelectTrigger>
               <SelectContent>
                 {portCallInvoices.filter(inv => inv.id !== editing?.id && inv.status !== 'paid').map((inv) => (
@@ -654,7 +664,7 @@ export default function InvoicesPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setSplittingLine(null)}>{t('common.cancel')}</Button>
             <Button disabled={!targetInvoiceId || splitLine.isPending} onClick={() => splitLine.mutate()}>
-              Move Line
+              {t('invoices.moveLineConfirm')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -669,8 +679,8 @@ export default function InvoicesPage() {
           {viewing && (
             <Tabs defaultValue="details">
               <TabsList className="mb-4 no-print">
-                <TabsTrigger value="details">Details</TabsTrigger>
-                <TabsTrigger value="activity">Activity History</TabsTrigger>
+                <TabsTrigger value="details">{t('invoices.tabDetails')}</TabsTrigger>
+                <TabsTrigger value="activity">{t('invoices.tabActivity')}</TabsTrigger>
               </TabsList>
               <TabsContent value="details" className="space-y-4 text-sm">
                 <div className="flex items-start justify-between">
@@ -704,12 +714,12 @@ export default function InvoicesPage() {
                               {l.attachments.map((att) => (
                                 <div key={att.id} className="flex items-center gap-1 border rounded-md px-2 py-1 bg-muted/50 text-xs">
                                   <span className="truncate max-w-[200px]" title={att.file_name}>{att.file_name}</span>
-                                  <button type="button" title="Download" className="text-blue-500 hover:text-blue-600 inline-flex items-center" onClick={async () => {
+                                  <button type="button" title={t('common.download')} className="text-blue-500 hover:text-blue-600 inline-flex items-center" onClick={async () => {
                                     try {
                                       const { data } = await api.get<{ url: string }>(`/invoice-line-attachments/${att.id}/download`)
                                       window.open(data.url, '_blank')
-                                    } catch (e) {
-                                      toast.error('Failed to download attachment')
+                                    } catch {
+                                      toast.error(t('invoices.downloadFailed'))
                                     }
                                   }}>
                                     <Download className="size-3" />
