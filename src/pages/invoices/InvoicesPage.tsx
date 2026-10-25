@@ -32,6 +32,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { QueryError } from '@/components/ui/query-error'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -113,7 +114,7 @@ export default function InvoicesPage() {
     lines: lines.map((l) => ({ description: l.description, amount: l.amount, cost: l.cost ?? '', category_id: l.category_id ?? null })),
   })
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['invoices', { status, page, search }],
     queryFn: async () => (await api.get<Paginated<Invoice>>('/invoices', {
       params: {
@@ -373,7 +374,10 @@ export default function InvoicesPage() {
                 </TableRow>
               ))
             )}
-            {!isLoading && rows.length === 0 && (
+            {isError && !isLoading && (
+              <TableRow><TableCell colSpan={7}><QueryError onRetry={() => void refetch()} /></TableCell></TableRow>
+            )}
+            {!isLoading && !isError && rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7} className="h-48">
                   <EmptyState icon={<FileText />} title={t('common.noData')} description={t('invoices.noInvoices')} />
@@ -411,7 +415,8 @@ export default function InvoicesPage() {
             <Skeleton key={i} className="h-32 w-full rounded-md" />
           ))
         )}
-        {!isLoading && rows.length === 0 && (
+        {isError && !isLoading && <QueryError onRetry={() => void refetch()} />}
+        {!isLoading && !isError && rows.length === 0 && (
           <div className="h-48">
             <EmptyState icon={<FileText />} title={t('common.noData')} description={t('invoices.noInvoices')} />
           </div>

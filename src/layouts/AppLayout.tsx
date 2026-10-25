@@ -230,7 +230,8 @@ export default function AppLayout() {
   return (
     <SidebarProvider>
       <AppSidebar />
-      <main className="flex min-h-svh flex-1 flex-col">
+      {/* min-w-0: without it a wide table stretches this flex child past the viewport instead of scrolling inside its own wrapper. */}
+      <main className="flex min-h-svh min-w-0 flex-1 flex-col">
         <header className="flex h-14 items-center gap-3 border-b px-4">
           <SidebarTrigger />
           <Separator orientation="vertical" className="h-5" />

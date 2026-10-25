@@ -26,6 +26,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { QueryError } from '@/components/ui/query-error'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -78,7 +79,7 @@ export default function BoardPage() {
   const [requestCat, setRequestCat] = useState('')
   const dirty = useDirty(dialogOpen, form)
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['port-calls', { status, page, search }],
     queryFn: async () => (await api.get<Paginated<PortCall>>('/port-calls', {
       params: { status, page, search: search || undefined },
@@ -227,7 +228,10 @@ export default function BoardPage() {
                 </TableRow>
               ))
             )}
-            {!isLoading && rows.length === 0 && (
+            {isError && !isLoading && (
+              <TableRow><TableCell colSpan={8}><QueryError onRetry={() => void refetch()} /></TableCell></TableRow>
+            )}
+            {!isLoading && !isError && rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={8} className="h-48">
                   <EmptyState icon={<ClipboardList />} title={t('common.noData')} description={t('board.noCalls')} />
@@ -271,7 +275,8 @@ export default function BoardPage() {
             <Skeleton key={i} className="h-32 w-full rounded-md" />
           ))
         )}
-        {!isLoading && rows.length === 0 && (
+        {isError && !isLoading && <QueryError onRetry={() => void refetch()} />}
+        {!isLoading && !isError && rows.length === 0 && (
           <div className="h-48">
             <EmptyState icon={<ClipboardList />} title={t('common.noData')} description={t('board.noCalls')} />
           </div>

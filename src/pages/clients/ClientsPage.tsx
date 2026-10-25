@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
-import { getErrorMessage } from '@/lib/errors'
+import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
 import { useDirty } from '@/hooks/use-dirty'
 import { useCanWriteOps, useIsAdmin } from '@/store/auth'
-import type { Client } from '@/types'
+import type { Client, Paginated } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -26,9 +26,13 @@ import {
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { FieldError } from '@/components/ui/field-error'
+import { QueryError } from '@/components/ui/query-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Plus, MoreHorizontal, Pencil, Trash2, FolderOpen } from 'lucide-react'
+
+const PAGE_SIZE = 25
 
 type Form = {
   name: string; legalName: string; contactName: string; contactEmail: string
@@ -46,18 +50,23 @@ export default function ClientsPage() {
   const isAdmin = useIsAdmin()
 
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Client | null>(null)
   const [form, setForm] = useState<Form>(emptyForm)
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null)
   const dirty = useDirty(dialogOpen, form)
 
-  const { data: rows = [], isLoading, isError, refetch } = useQuery({
-    queryKey: ['clients', { search }],
-    queryFn: async () => (await api.get<{ data: Client[] }>('/clients', {
-      params: { search: search || undefined },
-    })).data.data,
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['clients', { search, page }],
+    // Paged on the server: the table used to download and render every client at once.
+    queryFn: async () => (await api.get<Paginated<Client>>('/clients', {
+      params: { search: search || undefined, page, perPage: PAGE_SIZE },
+    })).data,
+    placeholderData: keepPreviousData,
   })
+  const rows = data?.data ?? []
 
   const save = useMutation({
     mutationFn: () => {
@@ -73,7 +82,10 @@ export default function ClientsPage() {
       setDialogOpen(false)
       void qc.invalidateQueries({ queryKey: ['clients'] })
     },
-    onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
+    onError: (e) => {
+      setFieldErrors(getFieldErrors(e))
+      toast.error(getErrorMessage(e, t('common.error')))
+    },
   })
 
   const remove = useMutation({
@@ -86,9 +98,10 @@ export default function ClientsPage() {
     onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
   })
 
-  const openCreate = () => { setEditing(null); setForm(emptyForm); setDialogOpen(true) }
+  const openCreate = () => { setEditing(null); setForm(emptyForm); setFieldErrors({}); setDialogOpen(true) }
   const openEdit = (c: Client) => {
     setEditing(c)
+    setFieldErrors({})
     setForm({
       name: c.name, legalName: c.legal_name ?? '', contactName: c.contact_name ?? '',
       contactEmail: c.contact_email ?? '', contactPhone: c.contact_phone ?? '',
@@ -109,7 +122,8 @@ export default function ClientsPage() {
         )}
       </div>
 
-      <Input className="max-w-xs" placeholder={t('common.search')} value={search} onChange={(e) => setSearch(e.target.value)} />
+      <Input className="max-w-xs" placeholder={t('common.search')} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
+      {data && <p className="text-sm text-muted-foreground">{t('common.total', { count: data.total })}</p>}
 
       <div className="rounded-md border">
         <Table>
@@ -132,10 +146,7 @@ export default function ClientsPage() {
               ))
             )}
             {isError && !isLoading && (
-              <TableRow><TableCell colSpan={6} className="py-8 text-center">
-                <p className="text-destructive">{t('common.loadError')}</p>
-                <Button variant="outline" size="sm" className="mt-2" onClick={() => void refetch()}>{t('common.retry')}</Button>
-              </TableCell></TableRow>
+              <TableRow><TableCell colSpan={6}><QueryError onRetry={() => void refetch()} /></TableCell></TableRow>
             )}
             {!isLoading && !isError && rows.length === 0 && (
               <TableRow>
@@ -180,6 +191,14 @@ export default function ClientsPage() {
         </Table>
       </div>
 
+      {data && data.last_page > 1 && (
+        <div className="flex items-center justify-end gap-2 text-sm">
+          <span className="text-muted-foreground">{t('common.pageOf', { page: data.current_page, last: data.last_page })}</span>
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>{t('common.previous')}</Button>
+          <Button variant="outline" size="sm" disabled={page >= data.last_page} onClick={() => setPage((p) => p + 1)}>{t('common.next')}</Button>
+        </div>
+      )}
+
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen} dirty={dirty}>
         <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
@@ -187,26 +206,31 @@ export default function ClientsPage() {
           </DialogHeader>
           <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
             <div className="grid gap-2">
-              <Label>{t('common.name')} *</Label>
-              <Input required value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+              <Label htmlFor="client-name">{t('common.name')} *</Label>
+              <Input id="client-name" required aria-invalid={!!fieldErrors.name} value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+              <FieldError message={fieldErrors.name} />
             </div>
             <div className="grid gap-2">
-              <Label>{t('clients.legalName')}</Label>
-              <Input value={form.legalName} onChange={(e) => setForm((f) => ({ ...f, legalName: e.target.value }))} />
+              <Label htmlFor="client-legal-name">{t('clients.legalName')}</Label>
+              <Input id="client-legal-name" aria-invalid={!!fieldErrors.legalName} value={form.legalName} onChange={(e) => setForm((f) => ({ ...f, legalName: e.target.value }))} />
+              <FieldError message={fieldErrors.legalName} />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-2">
-                <Label>{t('clients.contactName')}</Label>
-                <Input value={form.contactName} onChange={(e) => setForm((f) => ({ ...f, contactName: e.target.value }))} />
+                <Label htmlFor="client-contact-name">{t('clients.contactName')}</Label>
+                <Input id="client-contact-name" aria-invalid={!!fieldErrors.contactName} value={form.contactName} onChange={(e) => setForm((f) => ({ ...f, contactName: e.target.value }))} />
+                <FieldError message={fieldErrors.contactName} />
               </div>
               <div className="grid gap-2">
-                <Label>{t('clients.contactPhone')}</Label>
-                <Input value={form.contactPhone} onChange={(e) => setForm((f) => ({ ...f, contactPhone: e.target.value }))} />
+                <Label htmlFor="client-contact-phone">{t('clients.contactPhone')}</Label>
+                <Input id="client-contact-phone" aria-invalid={!!fieldErrors.contactPhone} value={form.contactPhone} onChange={(e) => setForm((f) => ({ ...f, contactPhone: e.target.value }))} />
+                <FieldError message={fieldErrors.contactPhone} />
               </div>
             </div>
             <div className="grid gap-2">
-              <Label>{t('clients.contactEmail')}</Label>
-              <Input type="email" value={form.contactEmail} onChange={(e) => setForm((f) => ({ ...f, contactEmail: e.target.value }))} />
+              <Label htmlFor="client-contact-email">{t('clients.contactEmail')}</Label>
+              <Input id="client-contact-email" type="email" aria-invalid={!!fieldErrors.contactEmail} value={form.contactEmail} onChange={(e) => setForm((f) => ({ ...f, contactEmail: e.target.value }))} />
+              <FieldError message={fieldErrors.contactEmail} />
             </div>
             <div className="grid gap-2">
               <Label>{t('clients.billingAddress')}</Label>

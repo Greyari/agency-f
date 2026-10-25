@@ -30,6 +30,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
+import { QueryError } from '@/components/ui/query-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import { MoreHorizontal, Plus, Pencil, Trash2, Database } from 'lucide-react'
@@ -89,7 +90,7 @@ export default function ReferencePage() {
   const [deleteTarget, setDeleteTarget] = useState<ReferenceRow | null>(null)
   const dirty = useDirty(dialogOpen, form)
 
-  const { data: rows = [], isLoading } = useQuery({
+  const { data: rows = [], isLoading, isError, refetch } = useQuery({
     queryKey: [table, { search }],
     enabled: !!config,
     queryFn: async () => (await api.get<{ data: ReferenceRow[] }>(`/${table}`, {
@@ -165,7 +166,10 @@ export default function ReferencePage() {
                 </TableRow>
               ))
             )}
-            {!isLoading && rows.length === 0 && (
+            {isError && !isLoading && (
+              <TableRow><TableCell colSpan={columns}><QueryError onRetry={() => void refetch()} /></TableCell></TableRow>
+            )}
+            {!isLoading && !isError && rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={columns} className="h-48">
                   <EmptyState icon={<Database />} title={t('common.noData')} description={t('reference.noRows')} />
