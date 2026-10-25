@@ -88,7 +88,8 @@ export default function ExecutiveDashboardPage() {
                 <BarChart data={rows} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="month" />
-                  <YAxis tickFormatter={(v: number) => v.toLocaleString()} />
+                  {/* Wide enough for IDR amounts in the hundreds of millions. */}
+                  <YAxis width={110} tickFormatter={(v: number) => v.toLocaleString()} />
                   <Tooltip formatter={(v) => formatMoney(currency, Number(v))} />
                   <Bar dataKey="profit" name={currency} fill={CURRENCY_COLOR[currency] ?? '#2563eb'} />
                 </BarChart>
