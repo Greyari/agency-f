@@ -98,7 +98,10 @@
     "markDeparted": "Vessel departed",
     "markLost": "Mark lost",
     "details": "Details",
-    "noClient": "No client selected"
+    "noClient": "No client selected",
+    "vesselEditedElsewhere": "Vessel name, flag and GRT are changed on the Visiting Vessels page.",
+    "confirmDeleteTitle": "Delete this port call?",
+    "confirmDeleteBody": "The port call and its empty draft invoice are deleted. A port call with invoice lines, or with a sent or paid invoice, cannot be deleted."
   },
   "invoices": {
     "title": "Invoices",
@@ -129,7 +132,9 @@
     "revertToDraft": "Revert to draft",
     "convertToFinal": "Create final",
     "view": "View / print",
-    "none": "—"
+    "none": "—",
+    "confirmDeleteTitle": "Delete this invoice?",
+    "confirmDeleteBody": "The invoice and its lines are deleted and its number becomes free again. Paid invoices cannot be deleted."
   },
   "clients": {
     "title": "Clients",

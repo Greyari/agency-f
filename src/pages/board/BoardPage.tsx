@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { getErrorMessage } from '@/lib/errors'
 import { formatDate } from '@/lib/format'
-import { useCanWriteOps, useCanWriteFinance, useCanWritePR } from '@/store/auth'
+import { useCanWriteOps, useCanWriteFinance, useCanWritePR, useIsAdmin } from '@/store/auth'
 import type { Client, InvoiceSummary, Paginated, PortCall, InvoiceLineCategory } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,9 +23,13 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
-import { Plus, Eye, Anchor, Ship as ShipIcon, XCircle, MessageSquarePlus, ReceiptText, FilePlus, ClipboardList } from 'lucide-react'
+import { Plus, Eye, Anchor, Ship as ShipIcon, XCircle, MessageSquarePlus, ReceiptText, FilePlus, ClipboardList, Pencil, Trash2 } from 'lucide-react'
 
 const emptyForm = {
   vesselName: '', flag: '', grt: '', ownerId: '', ownerName: '',
@@ -55,6 +59,7 @@ export default function BoardPage() {
   const canWrite = useCanWriteOps()
   const canInvoice = useCanWriteFinance()
   const canPR = useCanWritePR()
+  const isAdmin = useIsAdmin()
 
   const [status, setStatus] = useState(params.get('status') ?? 'enquiry')
   const [page, setPage] = useState(1)
@@ -62,6 +67,8 @@ export default function BoardPage() {
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [form, setForm] = useState(emptyForm)
+  const [editing, setEditing] = useState<PortCall | null>(null)
+  const [deleting, setDeleting] = useState<PortCall | null>(null)
   const [detail, setDetail] = useState<PortCall | null>(null)
   const [followUpNote, setFollowUpNote] = useState('')
   const [requestDesc, setRequestDesc] = useState('')
@@ -91,16 +98,45 @@ export default function BoardPage() {
     void qc.invalidateQueries({ queryKey: ['dashboard'] })
   }
 
-  const create = useMutation({
-    mutationFn: () => api.post('/port-calls', { ...form, status }),
+  // The PUT rewrites every header field it is sent, so the edit form always sends them all.
+  // Status moves only through the lifecycle buttons; the vessel is edited on its own page.
+  const save = useMutation({
+    mutationFn: () => editing
+      ? api.put(`/port-calls/${editing.id}`, form)
+      : api.post('/port-calls', { ...form, status }),
     onSuccess: () => {
       toast.success(t('common.saved'))
       setDialogOpen(false)
+      setEditing(null)
       setForm(emptyForm)
       invalidate()
     },
     onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
   })
+
+  const destroy = useMutation({
+    mutationFn: (call: PortCall) => api.delete(`/port-calls/${call.id}`),
+    onSuccess: () => {
+      toast.success(t('common.deleted'))
+      setDeleting(null)
+      setDetail(null)
+      invalidate()
+    },
+    onError: (e) => { toast.error(getErrorMessage(e, t('common.error'))); setDeleting(null) },
+  })
+
+  const openCreate = () => { setEditing(null); setForm(emptyForm); setDialogOpen(true) }
+  const openEdit = (call: PortCall) => {
+    setDetail(null)
+    setEditing(call)
+    setForm({
+      vesselName: call.vessel_name, flag: call.vessel?.flag ?? '', grt: call.vessel?.grt ?? '',
+      ownerId: call.owner_id ?? '', ownerName: call.owner_name ?? '',
+      eta: call.eta ?? '', etd: call.etd ?? '', location: call.location ?? '',
+      superintendent: call.superintendent ?? '', picInternal: call.pic_internal ?? '', notes: call.notes ?? '',
+    })
+    setDialogOpen(true)
+  }
 
   const setCallStatus = useMutation({
     mutationFn: ({ call, next }: { call: PortCall; next: string }) =>
@@ -155,7 +191,7 @@ export default function BoardPage() {
           {data && <p className="text-sm text-muted-foreground">{t('common.total', { count: data.total })}</p>}
         </div>
         {canWrite && (
-          <Button onClick={() => setDialogOpen(true)}><Plus className="mr-1 size-4" /> {t('board.newCall')}</Button>
+          <Button onClick={openCreate}><Plus className="mr-1 size-4" /> {t('board.newCall')}</Button>
         )}
       </div>
 
@@ -280,16 +316,17 @@ export default function BoardPage() {
         </div>
       )}
 
-      {/* New call dialog */}
+      {/* New / edit call dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{t('board.newCall')}</DialogTitle>
+            <DialogTitle>{editing ? t('board.editCall') : t('board.newCall')}</DialogTitle>
+            {editing && <DialogDescription>{t('board.vesselEditedElsewhere')}</DialogDescription>}
           </DialogHeader>
-          <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); create.mutate() }}>
+          <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
             <div className="grid gap-2">
               <Label>{t('board.vessel')} *</Label>
-              <Input required value={form.vesselName} onChange={(e) => setForm((f) => ({ ...f, vesselName: e.target.value }))} />
+              <Input required disabled={!!editing} value={form.vesselName} onChange={(e) => setForm((f) => ({ ...f, vesselName: e.target.value }))} />
             </div>
             <div className="grid gap-2">
               <Label>{t('board.client')}</Label>
@@ -305,11 +342,11 @@ export default function BoardPage() {
             </div>
             <div className="grid gap-2">
               <Label>{t('board.flag')}</Label>
-              <Input value={form.flag} onChange={(e) => setForm((f) => ({ ...f, flag: e.target.value }))} />
+              <Input disabled={!!editing} value={form.flag} onChange={(e) => setForm((f) => ({ ...f, flag: e.target.value }))} />
             </div>
             <div className="grid gap-2">
               <Label>{t('board.grt')}</Label>
-              <Input value={form.grt} onChange={(e) => setForm((f) => ({ ...f, grt: e.target.value }))} />
+              <Input disabled={!!editing} value={form.grt} onChange={(e) => setForm((f) => ({ ...f, grt: e.target.value }))} />
             </div>
             <div className="grid gap-2">
               <Label>{t('board.eta')}</Label>
@@ -337,8 +374,8 @@ export default function BoardPage() {
             </div>
             <DialogFooter className="sm:col-span-2">
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>{t('common.cancel')}</Button>
-              <Button type="submit" disabled={create.isPending || !form.vesselName}>
-                {create.isPending ? t('common.saving') : t('common.save')}
+              <Button type="submit" disabled={save.isPending || !form.vesselName}>
+                {save.isPending ? t('common.saving') : t('common.save')}
               </Button>
             </DialogFooter>
           </form>
@@ -409,6 +446,16 @@ export default function BoardPage() {
           )}
 
           <DialogFooter className="flex-wrap gap-2">
+            {isAdmin && detail && (
+              <Button variant="outline" className="text-destructive" onClick={() => setDeleting(detail)}>
+                <Trash2 className="mr-1 size-4" /> {t('common.delete')}
+              </Button>
+            )}
+            {canWrite && detail && (
+              <Button variant="outline" onClick={() => openEdit(detail)}>
+                <Pencil className="mr-1 size-4" /> {t('common.edit')}
+              </Button>
+            )}
             {canInvoice && detail && detail.status !== 'lost' && (
               <Button variant="outline" onClick={() => goCreateInvoice(detail)}>
                 <ReceiptText className="mr-1 size-4" /> {t('board.createInvoice')}
@@ -432,6 +479,27 @@ export default function BoardPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('board.confirmDeleteTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              <span className="font-medium">{deleting?.vessel_name}</span> — {t('board.confirmDeleteBody')}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={destroy.isPending}
+              onClick={() => deleting && destroy.mutate(deleting)}
+            >
+              {t('common.delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

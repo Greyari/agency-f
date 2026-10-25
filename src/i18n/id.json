@@ -98,7 +98,10 @@
     "markDeparted": "Kapal berangkat",
     "markLost": "Tandai batal",
     "details": "Detail",
-    "noClient": "Belum ada klien"
+    "noClient": "Belum ada klien",
+    "vesselEditedElsewhere": "Nama kapal, bendera dan GRT diubah di halaman Kapal Tamu.",
+    "confirmDeleteTitle": "Hapus kunjungan kapal ini?",
+    "confirmDeleteBody": "Kunjungan kapal dan draft invoice kosongnya dihapus. Kunjungan kapal yang punya baris invoice, atau invoice terkirim/lunas, tidak bisa dihapus."
   },
   "invoices": {
     "title": "Invoice",
@@ -129,7 +132,9 @@
     "revertToDraft": "Kembalikan ke draf",
     "convertToFinal": "Buat final",
     "view": "Lihat / cetak",
-    "none": "—"
+    "none": "—",
+    "confirmDeleteTitle": "Hapus invoice ini?",
+    "confirmDeleteBody": "Invoice beserta barisnya dihapus dan nomornya bisa dipakai lagi. Invoice lunas tidak bisa dihapus."
   },
   "clients": {
     "title": "Klien",

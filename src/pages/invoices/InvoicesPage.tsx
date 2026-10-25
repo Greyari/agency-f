@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { getErrorMessage } from '@/lib/errors'
 import { formatDate, formatMoney } from '@/lib/format'
-import { useCanWriteFinance } from '@/store/auth'
+import { useCanWriteFinance, useIsAdmin } from '@/store/auth'
 import type { Client, Invoice, InvoiceLine, Paginated, PortCall, InvoiceLineCategory, InvoiceLineAttachment } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,6 +26,10 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import {
@@ -70,6 +74,8 @@ export default function InvoicesPage() {
   const qc = useQueryClient()
   const [params, setParams] = useSearchParams()
   const canWrite = useCanWriteFinance()
+  const isAdmin = useIsAdmin()
+  const [deleting, setDeleting] = useState<Invoice | null>(null)
 
   const [status, setStatus] = useState(params.get('status') ?? 'all')
   const [page, setPage] = useState(1)
@@ -138,6 +144,12 @@ export default function InvoicesPage() {
       api.post(`/invoices/${invoice.id}/status`, { status: next }),
     onSuccess: () => { toast.success(t('common.saved')); invalidate() },
     onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
+  })
+
+  const destroy = useMutation({
+    mutationFn: (invoice: Invoice) => api.delete(`/invoices/${invoice.id}`),
+    onSuccess: () => { toast.success(t('common.deleted')); setDeleting(null); invalidate() },
+    onError: (e) => { toast.error(getErrorMessage(e, t('common.error'))); setDeleting(null) },
   })
 
   const convertToFinal = useMutation({
@@ -266,6 +278,11 @@ export default function InvoicesPage() {
       {canWrite && (inv.status === 'paid' || inv.status === 'sent') && (
         <DropdownMenuItem onClick={() => setInvoiceStatus.mutate({ invoice: inv, next: 'draft' })}>
           <Unlock className="mr-2 size-4" /> {t('invoices.markDraft')}
+        </DropdownMenuItem>
+      )}
+      {isAdmin && inv.status !== 'paid' && (
+        <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleting(inv)}>
+          <Trash2 className="mr-2 size-4" /> {t('common.delete')}
         </DropdownMenuItem>
       )}
     </>
@@ -723,6 +740,27 @@ export default function InvoicesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('invoices.confirmDeleteTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              <span className="font-medium">{deleting?.invoice_number}</span> — {t('invoices.confirmDeleteBody')}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={destroy.isPending}
+              onClick={() => deleting && destroy.mutate(deleting)}
+            >
+              {t('common.delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
