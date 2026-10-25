@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
-import { useIsAdmin } from '@/store/auth'
+import { useCanWriteOps, useIsAdmin } from '@/store/auth'
 import { getErrorMessage } from '@/lib/errors'
 import type { ReferenceRow } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -43,9 +43,17 @@ type FieldDef = {
   required?: boolean
 }
 
-const TABLES: Record<string, { titleKey: string; fields: FieldDef[] }> = {
+/**
+ * hasActive: the table has an is_active column (categories do not).
+ * opsCanAdd: the API lets Ops create rows (vessels); edit and delete stay Admin-only.
+ * deleteBodyKey: vessels are soft-deleted, categories deleted for good.
+ */
+const TABLES: Record<string, { titleKey: string; fields: FieldDef[]; hasActive: boolean; opsCanAdd: boolean; deleteBodyKey: string }> = {
   'vessels': {
     titleKey: 'reference.vessels',
+    hasActive: true,
+    opsCanAdd: true,
+    deleteBodyKey: 'common.confirmDeleteBody',
     fields: [
       { key: 'name', column: 'name', labelKey: 'common.name', required: true },
       { key: 'flag', column: 'flag', labelKey: 'reference.flag' },
@@ -54,6 +62,9 @@ const TABLES: Record<string, { titleKey: string; fields: FieldDef[] }> = {
   },
   'invoice-line-categories': {
     titleKey: 'reference.invoiceLineCategories',
+    hasActive: false,
+    opsCanAdd: false,
+    deleteBodyKey: 'reference.confirmDeleteCategoryBody',
     fields: [
       { key: 'name', column: 'name', labelKey: 'common.name', required: true },
     ],
@@ -65,8 +76,11 @@ export default function ReferencePage() {
   const { table = '' } = useParams()
   const qc = useQueryClient()
   const isAdmin = useIsAdmin()
+  const canWriteOps = useCanWriteOps()
 
   const config = TABLES[table]
+  const canAdd = isAdmin || (canWriteOps && !!config?.opsCanAdd)
+  const columns = (config?.fields.length ?? 0) + (config?.hasActive ? 2 : 1)
   const [search, setSearch] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<ReferenceRow | null>(null)
@@ -82,12 +96,16 @@ export default function ReferencePage() {
   })
 
   const emptyForm = useMemo(() => {
-    const f: Record<string, string | boolean> = { isActive: true }
+    const f: Record<string, string | boolean> = config?.hasActive ? { isActive: true } : {}
     config?.fields.forEach((field) => { f[field.key] = '' })
     return f
   }, [config])
 
-  const invalidate = () => void qc.invalidateQueries({ queryKey: [table] })
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: [table] })
+    // A vessel rename is copied onto its port calls' vessel_name.
+    void qc.invalidateQueries({ queryKey: ['port-calls'] })
+  }
 
   const save = useMutation({
     mutationFn: () => editing
@@ -108,7 +126,7 @@ export default function ReferencePage() {
   const openCreate = () => { setEditing(null); setForm(emptyForm); setDialogOpen(true) }
   const openEdit = (row: ReferenceRow) => {
     setEditing(row)
-    const f: Record<string, string | boolean> = { isActive: row.is_active }
+    const f: Record<string, string | boolean> = config.hasActive ? { isActive: row.is_active } : {}
     config.fields.forEach((field) => { f[field.key] = (row[field.column] as string | null) ?? '' })
     setForm(f)
     setDialogOpen(true)
@@ -121,7 +139,7 @@ export default function ReferencePage() {
           <h1 className="text-2xl font-semibold">{t(config.titleKey)}</h1>
           <p className="text-sm text-muted-foreground">{t('common.total', { count: rows.length })}</p>
         </div>
-        {isAdmin && (
+        {canAdd && (
           <Button onClick={openCreate}><Plus className="mr-1 size-4" /> {t('common.add')}</Button>
         )}
       </div>
@@ -133,7 +151,7 @@ export default function ReferencePage() {
           <TableHeader>
             <TableRow>
               {config.fields.map((f) => <TableHead key={f.key}>{t(f.labelKey)}</TableHead>)}
-              <TableHead>{t('common.status')}</TableHead>
+              {config.hasActive && <TableHead>{t('common.status')}</TableHead>}
               <TableHead className="w-10" />
             </TableRow>
           </TableHeader>
@@ -141,13 +159,13 @@ export default function ReferencePage() {
             {isLoading && (
               Array.from({ length: 3 }).map((_, i) => (
                 <TableRow key={i}>
-                  <TableCell colSpan={config.fields.length + 2} className="py-4"><Skeleton className="h-6 w-full" /></TableCell>
+                  <TableCell colSpan={columns} className="py-4"><Skeleton className="h-6 w-full" /></TableCell>
                 </TableRow>
               ))
             )}
             {!isLoading && rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={config.fields.length + 2} className="h-48">
+                <TableCell colSpan={columns} className="h-48">
                   <EmptyState icon={<Database />} title={t('common.noData')} description="No reference data found." />
                 </TableCell>
               </TableRow>
@@ -161,11 +179,13 @@ export default function ReferencePage() {
                       : String(row[f.column] ?? '—')}
                   </TableCell>
                 ))}
-                <TableCell>
-                  <Badge variant={row.is_active ? 'secondary' : 'outline'}>
-                    {row.is_active ? t('common.active') : t('common.inactive')}
-                  </Badge>
-                </TableCell>
+                {config.hasActive && (
+                  <TableCell>
+                    <Badge variant={row.is_active ? 'secondary' : 'outline'}>
+                      {row.is_active ? t('common.active') : t('common.inactive')}
+                    </Badge>
+                  </TableCell>
+                )}
                 <TableCell>
                   {isAdmin && (
                     <DropdownMenu>
@@ -212,10 +232,12 @@ export default function ReferencePage() {
                 )}
               </div>
             ))}
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={form.isActive === true} onCheckedChange={(v) => setForm((prev) => ({ ...prev, isActive: v === true }))} />
-              {t('common.active')}
-            </label>
+            {config.hasActive && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={form.isActive === true} onCheckedChange={(v) => setForm((prev) => ({ ...prev, isActive: v === true }))} />
+                {t('common.active')}
+              </label>
+            )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>{t('common.cancel')}</Button>
               <Button type="submit" disabled={save.isPending}>{save.isPending ? t('common.saving') : t('common.save')}</Button>
@@ -228,7 +250,7 @@ export default function ReferencePage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('common.confirmDeleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('common.confirmDeleteBody')}</AlertDialogDescription>
+            <AlertDialogDescription>{t(config.deleteBodyKey)}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>

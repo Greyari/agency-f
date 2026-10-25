@@ -24,9 +24,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Plus, Pencil, KeyRound, Users } from 'lucide-react'
 
-const ROLES = ['Admin', 'Ops', 'Finance']
+const ROLES = ['Admin', 'Ops', 'Finance', 'PR']
 const roleLabelKey: Record<string, string> = {
-  Admin: 'users.roleAdmin', Ops: 'users.roleOps', Finance: 'users.roleFinance',
+  Admin: 'users.roleAdmin', Ops: 'users.roleOps', Finance: 'users.roleFinance', PR: 'users.rolePR',
 }
 
 type Form = { name: string; email: string; role: string; password: string; isActive: boolean }

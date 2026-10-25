@@ -148,7 +148,8 @@
     "vessels": "Kapal Tamu",
     "invoiceLineCategories": "Kategori Invoice Line",
     "flag": "Bendera",
-    "grt": "GRT"
+    "grt": "GRT",
+    "confirmDeleteCategoryBody": "Kategori dihapus permanen. Kategori yang sudah dipakai baris invoice tidak bisa dihapus."
   },
   "reports": {
     "revenueTitle": "Pendapatan",

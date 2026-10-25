@@ -148,7 +148,8 @@
     "vessels": "Visiting Vessels",
     "invoiceLineCategories": "Invoice Line Categories",
     "flag": "Flag",
-    "grt": "GRT"
+    "grt": "GRT",
+    "confirmDeleteCategoryBody": "The category is deleted permanently. A category used by invoice lines cannot be deleted."
   },
   "reports": {
     "revenueTitle": "Revenue",
