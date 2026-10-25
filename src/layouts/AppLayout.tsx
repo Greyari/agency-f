@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Outlet, NavLink, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useAuthStore } from '@/store/auth'
+import { useQuery } from '@tanstack/react-query'
+import { can, useAuthStore } from '@/store/auth'
 import { api } from '@/api/client'
+import type { AuthUser } from '@/types'
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
   SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton,
@@ -18,7 +20,7 @@ import { Separator } from '@/components/ui/separator'
 import ChangePasswordDialog from '@/components/ChangePasswordDialog'
 import {
   LayoutDashboard, Globe, LogOut, ChevronDown, Anchor, Ship,
-  ReceiptText, Building, UserCog, TrendingUp, KeyRound,
+  ReceiptText, Building, UserCog, TrendingUp, KeyRound, UserRound, ShieldCheck, ScrollText,
 } from 'lucide-react'
 
 const operationsNav = [
@@ -36,8 +38,12 @@ function AppSidebar() {
   const { t, i18n } = useTranslation()
   const { user, logout } = useAuthStore()
   const navigate = useNavigate()
-  const isAdmin = user?.role === 'Admin'
-  const canFinance = user?.role === 'Admin' || user?.role === 'Finance'
+  const canReports = can(user, 'reports.view')
+  const adminNav = [
+    { to: '/admin/users', icon: UserCog, label: 'nav.users', capability: 'users.manage' },
+    { to: '/admin/roles', icon: ShieldCheck, label: 'nav.roles', capability: 'roles.manage' },
+    { to: '/admin/audit', icon: ScrollText, label: 'nav.audit', capability: 'audit.view' },
+  ].filter((item) => can(user, item.capability))
   const [passwordOpen, setPasswordOpen] = useState(false)
 
   const handleLogout = async () => {
@@ -110,7 +116,7 @@ function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {canFinance && (
+        {canReports && (
           <SidebarGroup>
             <SidebarGroupLabel>{t('nav.reports')}</SidebarGroupLabel>
             <SidebarGroupContent>
@@ -160,21 +166,23 @@ function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {isAdmin && (
+        {adminNav.length > 0 && (
           <SidebarGroup>
             <SidebarGroupLabel>{t('nav.administration')}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                <SidebarMenuItem>
-                  <NavLink to="/admin/users">
-                    {({ isActive }) => (
-                      <SidebarMenuButton isActive={isActive} tooltip={t('nav.users')}>
-                        <UserCog />
-                        <span>{t('nav.users')}</span>
-                      </SidebarMenuButton>
-                    )}
-                  </NavLink>
-                </SidebarMenuItem>
+                {adminNav.map((item) => (
+                  <SidebarMenuItem key={item.to}>
+                    <NavLink to={item.to}>
+                      {({ isActive }) => (
+                        <SidebarMenuButton isActive={isActive} tooltip={t(item.label)}>
+                          <item.icon />
+                          <span>{t(item.label)}</span>
+                        </SidebarMenuButton>
+                      )}
+                    </NavLink>
+                  </SidebarMenuItem>
+                ))}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
@@ -200,6 +208,10 @@ function AppSidebar() {
               <DropdownMenuContent side="top" align="start" className="w-56">
                 <DropdownMenuLabel className="truncate">{user?.email}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => navigate('/account')}>
+                  <UserRound className="mr-2 size-4" />
+                  {t('nav.account')}
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={toggleLanguage}>
                   <Globe className="mr-2 size-4" />
                   {i18n.language === 'id' ? 'English' : 'Bahasa Indonesia'}
@@ -225,7 +237,17 @@ function AppSidebar() {
 }
 
 export default function AppLayout() {
-  const { user } = useAuthStore()
+  const { user, passwordChangeRequired } = useAuthStore()
+
+  // The cached profile can be stale (role or capabilities changed on the Roles screen, language changed on another
+  // device): re-read it on every app load and when the tab regains focus.
+  const { data: me } = useQuery({
+    queryKey: ['me'],
+    queryFn: async () => (await api.get<AuthUser>('/auth/me')).data,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  })
+  useEffect(() => { if (me) useAuthStore.getState().setUser(me) }, [me])
 
   return (
     <SidebarProvider>
@@ -242,6 +264,8 @@ export default function AppLayout() {
           <Outlet />
         </div>
       </main>
+      {/* A temporary password (admin reset, import) may only be used to choose a real one. */}
+      <ChangePasswordDialog open={passwordChangeRequired} forced onOpenChange={() => {}} />
     </SidebarProvider>
   )
 }

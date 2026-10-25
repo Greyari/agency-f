@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from '@/components/ui/sonner'
-import { useAuthStore } from '@/store/auth'
+import { can, useAuthStore } from '@/store/auth'
 import '@/i18n'
 
 import AppLayout from '@/layouts/AppLayout'
@@ -13,6 +13,11 @@ import ClientsPage from '@/pages/clients/ClientsPage'
 import ReferencePage from '@/pages/reference/ReferencePage'
 import RevenuePage from '@/pages/reports/RevenuePage'
 import UsersPage from '@/pages/users/UsersPage'
+import AccountPage from '@/pages/account/AccountPage'
+import RolesPage from '@/pages/roles/RolesPage'
+import AuditPage from '@/pages/audit/AuditPage'
+import ForbiddenPage from '@/pages/errors/ForbiddenPage'
+import NotFoundPage from '@/pages/errors/NotFoundPage'
 
 import ExecutiveDashboardPage from '@/pages/dashboard/ExecutiveDashboardPage'
 
@@ -20,12 +25,14 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 1000 * 60, retry: 1 } },
 })
 
-import type { Role } from '@/types'
-
-function ProtectedRoute({ children, roles }: { children: React.ReactNode; roles?: Role[] }) {
+/**
+ * Signed-in only. With `permission`, the account must also hold that capability (it comes from the API, so a regrant
+ * on the Roles screen applies here too); otherwise the page says 403 instead of silently redirecting.
+ */
+function ProtectedRoute({ children, permission }: { children: React.ReactNode; permission?: string }) {
   const { user, accessToken } = useAuthStore()
   if (!accessToken || !user) return <Navigate to="/login" replace />
-  if (roles && !roles.includes(user.role)) return <Navigate to="/dashboard" replace />
+  if (permission && !can(user, permission)) return <ForbiddenPage />
   return <>{children}</>
 }
 
@@ -40,15 +47,19 @@ export default function App() {
           <Route path="/" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
-            <Route path="dashboard/executive" element={<ProtectedRoute roles={['Admin', 'Finance']}><ExecutiveDashboardPage /></ProtectedRoute>} />
+            <Route path="dashboard/executive" element={<ProtectedRoute permission="reports.view"><ExecutiveDashboardPage /></ProtectedRoute>} />
             <Route path="board" element={<BoardPage />} />
             <Route path="invoices" element={<InvoicesPage />} />
             <Route path="clients" element={<ClientsPage />} />
             <Route path="reference/:table" element={<ReferencePage />} />
-            <Route path="reports/revenue" element={<ProtectedRoute roles={['Admin', 'Finance']}><RevenuePage /></ProtectedRoute>} />
-            <Route path="admin/users" element={<ProtectedRoute roles={['Admin']}><UsersPage /></ProtectedRoute>} />
+            <Route path="reports/revenue" element={<ProtectedRoute permission="reports.view"><RevenuePage /></ProtectedRoute>} />
+            <Route path="account" element={<AccountPage />} />
+            <Route path="admin/users" element={<ProtectedRoute permission="users.manage"><UsersPage /></ProtectedRoute>} />
+            <Route path="admin/roles" element={<ProtectedRoute permission="roles.manage"><RolesPage /></ProtectedRoute>} />
+            <Route path="admin/audit" element={<ProtectedRoute permission="audit.view"><AuditPage /></ProtectedRoute>} />
+            <Route path="403" element={<ForbiddenPage />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </BrowserRouter>
       <Toaster richColors position="top-right" />

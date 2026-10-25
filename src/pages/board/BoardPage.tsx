@@ -8,7 +8,7 @@ import { getErrorMessage } from '@/lib/errors'
 import { formatDate } from '@/lib/format'
 import { categoryToOption, clientLookup } from '@/lib/lookups'
 import { useDirty } from '@/hooks/use-dirty'
-import { useCanWriteOps, useCanWriteFinance, useCanWritePR, useIsAdmin } from '@/store/auth'
+import { useCan } from '@/store/auth'
 import type { InvoiceSummary, Paginated, PortCall, InvoiceLineCategory } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -60,10 +60,10 @@ export default function BoardPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const canWrite = useCanWriteOps()
-  const canInvoice = useCanWriteFinance()
-  const canPR = useCanWritePR()
-  const isAdmin = useIsAdmin()
+  const canWrite = useCan('portcalls.manage')
+  const canInvoice = useCan('invoices.manage')
+  const canPR = useCan('requests.create')
+  const canDelete = useCan('portcalls.delete')
 
   const [status, setStatus] = useState(params.get('status') ?? 'enquiry')
   const [page, setPage] = useState(1)
@@ -451,7 +451,7 @@ export default function BoardPage() {
           )}
 
           <DialogFooter className="flex-wrap gap-2">
-            {isAdmin && detail && (
+            {canDelete && detail && (
               <Button variant="outline" className="text-destructive" onClick={() => setDeleting(detail)}>
                 <Trash2 className="mr-1 size-4" /> {t('common.delete')}
               </Button>

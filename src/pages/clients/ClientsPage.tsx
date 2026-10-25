@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
 import { useDirty } from '@/hooks/use-dirty'
-import { useCanWriteOps, useIsAdmin } from '@/store/auth'
+import { useCan } from '@/store/auth'
 import type { Client, Paginated } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -46,8 +46,8 @@ const emptyForm: Form = {
 export default function ClientsPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const canWrite = useCanWriteOps()
-  const isAdmin = useIsAdmin()
+  const canWrite = useCan('clients.manage')
+  const canDelete = useCan('clients.delete')
 
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -176,7 +176,7 @@ export default function ClientsPage() {
                         <DropdownMenuItem onClick={() => openEdit(c)}>
                           <Pencil className="mr-2 size-4" /> {t('common.edit')}
                         </DropdownMenuItem>
-                        {isAdmin && (
+                        {canDelete && (
                           <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleteTarget(c)}>
                             <Trash2 className="mr-2 size-4" /> {t('common.delete')}
                           </DropdownMenuItem>

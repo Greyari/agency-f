@@ -5,6 +5,92 @@ export interface AuthUser {
   name: string
   email: string
   role: Role
+  phone?: string | null
+  locale?: 'en' | 'id' | null
+  /** Capability keys the API says this account holds (config/permissions.php + the saved matrix). */
+  permissions?: string[]
+  mustChangePassword?: boolean
+}
+
+/** One sign-in of the signed-in user (or, for an administrator, of someone else). */
+export interface SessionItem {
+  id: string
+  browser: string | null
+  platform: string | null
+  ip_address: string | null
+  /** 'internal' for private addresses, a place name when the server has a GeoIP database, null = unknown. */
+  location: string | null
+  created_at: string
+  last_active_at: string | null
+  current: boolean
+}
+
+export interface AuditChange {
+  field: string
+  old: unknown
+  new: unknown
+}
+
+export interface AuditItem {
+  id: number
+  module: 'auth' | 'data' | 'export' | 'admin'
+  event: string | null
+  description: string
+  causer: { id: number; name: string; email: string } | null
+  subject_type: string | null
+  subject_id: string | number | null
+  ip_address: string | null
+  browser: string | null
+  changes: AuditChange[]
+  properties: Record<string, unknown>
+  created_at: string
+}
+
+export interface AuditExportStatus {
+  id: string
+  format: 'csv' | 'pdf'
+  scope: 'activity' | 'admin'
+  status: 'queued' | 'ready' | 'failed'
+  rows: number
+  error: string | null
+  created_at: string
+}
+
+export type BatchAction = 'activate' | 'deactivate' | 'set_role' | 'reset_password'
+
+export interface BatchResultRow {
+  id: number
+  email: string | null
+  name: string | null
+  status: 'ok' | 'skipped' | 'failed'
+  reason?: string
+  temporaryPassword?: string
+}
+
+export interface BatchResult {
+  summary: { requested: number; ok: number; skipped: number; failed: number }
+  results: BatchResultRow[]
+}
+
+export interface ImportRow {
+  row: number
+  name: string
+  email: string
+  role: string
+  phone: string
+  status: 'valid' | 'created' | 'failed'
+  errors: Record<string, string[]>
+  temporaryPassword?: string
+}
+
+export interface ImportResult {
+  summary: { total: number; created: number; valid: number; failed: number }
+  rows: ImportRow[]
+}
+
+export interface PermissionMatrix {
+  roles: Role[]
+  capabilities: { key: string; group: string; label: string; locked: boolean; roles: Role[] }[]
 }
 
 /** Local client/principal — the app's own system of record (snake_case, like every other local resource). */
@@ -113,6 +199,9 @@ export interface AgencyUser {
   role: Role
   is_active: boolean
   last_login_at: string | null
+  phone?: string | null
+  must_change_password?: boolean
+  created_at?: string
 }
 
 export interface Paginated<T> {

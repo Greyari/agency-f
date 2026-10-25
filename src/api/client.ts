@@ -45,6 +45,12 @@ api.interceptors.response.use(
   (res) => res,
   async (error) => {
     const original = error.config
+
+    // A temporary password only opens the change-password flow; the API says so with this code.
+    if (error.response?.status === 403 && error.response.data?.code === 'password_change_required') {
+      useAuthStore.getState().requirePasswordChange()
+    }
+
     if (error.response?.status === 401 && !original._retry) {
       original._retry = true
       const tokens = await refreshTokens()

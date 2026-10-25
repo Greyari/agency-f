@@ -13,7 +13,7 @@ import type { AuthUser } from '@/types'
 const BASE_URL = import.meta.env.VITE_API_URL || '/api/v1'
 
 export default function LoginPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const setAuth = useAuthStore((s) => s.setAuth)
   const [email, setEmail] = useState('')
@@ -32,8 +32,14 @@ export default function LoginPage() {
         name: data.name,
         email: data.email,
         role: data.role,
+        phone: data.phone,
+        locale: data.locale,
+        permissions: data.permissions,
+        mustChangePassword: data.mustChangePassword,
       }
       setAuth(user, data.accessToken, data.refreshToken)
+      // The language the person chose on their profile follows them to any browser.
+      if (user.locale) void i18n.changeLanguage(user.locale)
       navigate('/dashboard')
     } catch (err) {
       setError(

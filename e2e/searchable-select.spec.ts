@@ -126,7 +126,10 @@ test.describe('SearchableSelect (server-side)', () => {
     await page.goto('/board?status=ongoing')
     const firstRow = page.locator('tbody tr').first()
     await expect(firstRow).toBeVisible()
-    const owner = (await firstRow.locator('td').nth(1).innerText()).trim()
+    // The first row is a one-cell skeleton until the list arrives: wait for the real owner cell.
+    const ownerCell = firstRow.locator('td').nth(1)
+    await expect(ownerCell).toHaveText(/\S/)
+    const owner = (await ownerCell.innerText()).trim()
     await firstRow.getByRole('button', { name: /details/i }).click()
     await page.getByRole('button', { name: 'Edit' }).click()
 

@@ -96,6 +96,8 @@ test.describe('Unsaved-changes confirmation', () => {
     await content(page).getByRole('button', { name: 'Save' }).click()
     await expect(content(page)).toBeHidden()
     await expect(page.getByRole('alertdialog')).toHaveCount(0)
+    // The table is paged and sorted by name, so a new client is not necessarily on page 1: find it.
+    await page.getByPlaceholder('Search…').fill(name)
     await expect(page.getByText(name)).toBeVisible()
 
     // Clean up through the API so the fixture database stays the size the other specs expect.

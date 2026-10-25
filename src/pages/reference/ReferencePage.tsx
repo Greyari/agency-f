@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
-import { useCanWriteOps, useIsAdmin } from '@/store/auth'
+import { useCan } from '@/store/auth'
 import { getErrorMessage } from '@/lib/errors'
 import { useDirty } from '@/hooks/use-dirty'
 import type { ReferenceRow } from '@/types'
@@ -47,14 +47,15 @@ type FieldDef = {
 
 /**
  * hasActive: the table has an is_active column (categories do not).
- * opsCanAdd: the API lets Ops create rows (vessels); edit and delete stay Admin-only.
+ * createCapability / manageCapability: who may add rows, and who may edit and delete them (see config/permissions.php).
  * deleteBodyKey: vessels are soft-deleted, categories deleted for good.
  */
-const TABLES: Record<string, { titleKey: string; fields: FieldDef[]; hasActive: boolean; opsCanAdd: boolean; deleteBodyKey: string }> = {
+const TABLES: Record<string, { titleKey: string; fields: FieldDef[]; hasActive: boolean; createCapability: string; manageCapability: string; deleteBodyKey: string }> = {
   'vessels': {
     titleKey: 'reference.vessels',
     hasActive: true,
-    opsCanAdd: true,
+    createCapability: 'vessels.create',
+    manageCapability: 'vessels.manage',
     deleteBodyKey: 'common.confirmDeleteBody',
     fields: [
       { key: 'name', column: 'name', labelKey: 'common.name', required: true },
@@ -65,7 +66,8 @@ const TABLES: Record<string, { titleKey: string; fields: FieldDef[]; hasActive: 
   'invoice-line-categories': {
     titleKey: 'reference.invoiceLineCategories',
     hasActive: false,
-    opsCanAdd: false,
+    createCapability: 'categories.manage',
+    manageCapability: 'categories.manage',
     deleteBodyKey: 'reference.confirmDeleteCategoryBody',
     fields: [
       { key: 'name', column: 'name', labelKey: 'common.name', required: true },
@@ -77,11 +79,10 @@ export default function ReferencePage() {
   const { t } = useTranslation()
   const { table = '' } = useParams()
   const qc = useQueryClient()
-  const isAdmin = useIsAdmin()
-  const canWriteOps = useCanWriteOps()
-
   const config = TABLES[table]
-  const canAdd = isAdmin || (canWriteOps && !!config?.opsCanAdd)
+  // useCan('') is false: hooks stay unconditional even for an unknown table.
+  const canAdd = useCan(config?.createCapability ?? '')
+  const canManage = useCan(config?.manageCapability ?? '')
   const columns = (config?.fields.length ?? 0) + (config?.hasActive ? 2 : 1)
   const [search, setSearch] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -193,7 +194,7 @@ export default function ReferencePage() {
                   </TableCell>
                 )}
                 <TableCell>
-                  {isAdmin && (
+                  {canManage && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon" className="size-8"><MoreHorizontal className="size-4" /></Button>

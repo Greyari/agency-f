@@ -8,7 +8,7 @@ import { getErrorMessage } from '@/lib/errors'
 import { formatDate, formatMoney } from '@/lib/format'
 import { categoryToOption, clientLookup, invoicablePortCallLookup } from '@/lib/lookups'
 import { useDirty } from '@/hooks/use-dirty'
-import { useCanWriteFinance, useIsAdmin } from '@/store/auth'
+import { useCan } from '@/store/auth'
 import type { Invoice, InvoiceLine, Paginated, InvoiceLineCategory, InvoiceLineAttachment } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -90,8 +90,8 @@ export default function InvoicesPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const [params, setParams] = useSearchParams()
-  const canWrite = useCanWriteFinance()
-  const isAdmin = useIsAdmin()
+  const canWrite = useCan('invoices.manage')
+  const canDelete = useCan('invoices.delete')
   const [deleting, setDeleting] = useState<Invoice | null>(null)
 
   const [status, setStatus] = useState(params.get('status') ?? 'all')
@@ -287,7 +287,7 @@ export default function InvoicesPage() {
           <Unlock className="mr-2 size-4" /> {t('invoices.revertToDraft')}
         </DropdownMenuItem>
       )}
-      {isAdmin && inv.status !== 'paid' && (
+      {canDelete && inv.status !== 'paid' && (
         <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleting(inv)}>
           <Trash2 className="mr-2 size-4" /> {t('common.delete')}
         </DropdownMenuItem>

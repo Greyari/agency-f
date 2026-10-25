@@ -6,8 +6,16 @@ interface AuthState {
   user: AuthUser | null
   accessToken: string | null
   refreshToken: string | null
+  /**
+   * The API answered 403 `password_change_required`: this account is on a temporary password and may only
+   * choose a new one. Kept out of persistence on purpose — the next /auth/me or API call re-derives it.
+   */
+  passwordChangeRequired: boolean
   setAuth: (user: AuthUser, accessToken: string, refreshToken: string) => void
   setTokens: (accessToken: string, refreshToken: string) => void
+  /** Replace the cached profile (name, phone, language, role, capabilities) with what /auth/me says. */
+  setUser: (user: AuthUser) => void
+  requirePasswordChange: (required?: boolean) => void
   logout: () => void
 }
 
@@ -17,15 +25,42 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       accessToken: null,
       refreshToken: null,
+      passwordChangeRequired: false,
       setAuth: (user, accessToken, refreshToken) => {
-        set({ user, accessToken, refreshToken })
+        set({ user, accessToken, refreshToken, passwordChangeRequired: !!user.mustChangePassword })
       },
       setTokens: (accessToken, refreshToken) => set({ accessToken, refreshToken }),
-      logout: () => set({ user: null, accessToken: null, refreshToken: null }),
+      setUser: (user) => set({ user, passwordChangeRequired: !!user.mustChangePassword }),
+      requirePasswordChange: (required = true) => set({ passwordChangeRequired: required }),
+      logout: () => set({ user: null, accessToken: null, refreshToken: null, passwordChangeRequired: false }),
     }),
     { name: 'agency-auth', partialize: (s) => ({ user: s.user, accessToken: s.accessToken, refreshToken: s.refreshToken }) }
   )
 )
+
+/**
+ * Does the signed-in account hold this capability? The list comes from the API (/auth/me, refreshed on every app
+ * load), so a regrant on the Roles screen reaches the menus without a deploy. Until /auth/me has answered, fall back to
+ * the role defaults so a cached session does not flash an empty menu.
+ */
+const DEFAULTS: Record<string, string[]> = {
+  'clients.manage': ['Admin', 'Ops'], 'clients.delete': ['Admin'],
+  'portcalls.manage': ['Admin', 'Ops'], 'portcalls.delete': ['Admin'], 'requests.create': ['Admin', 'Ops', 'PR'],
+  'vessels.create': ['Admin', 'Ops'], 'vessels.manage': ['Admin'],
+  'invoices.manage': ['Admin', 'Finance'], 'invoices.delete': ['Admin'], 'attachments.manage': ['Admin', 'Ops', 'Finance', 'PR'],
+  'reports.view': ['Admin', 'Finance'], 'categories.manage': ['Admin'],
+  'users.manage': ['Admin'], 'audit.view': ['Admin'], 'roles.manage': ['Admin'],
+}
+
+export function can(user: AuthUser | null, capability: string): boolean {
+  if (!user) return false
+  if (user.permissions) return user.permissions.includes(capability)
+  return (DEFAULTS[capability] ?? []).includes(user.role)
+}
+
+export function useCan(capability: string): boolean {
+  return useAuthStore((s) => can(s.user, capability))
+}
 
 export function useIsAdmin(): boolean {
   return useAuthStore((s) => s.user?.role === 'Admin')
@@ -33,15 +68,15 @@ export function useIsAdmin(): boolean {
 
 /** Ops team (or Admin) may write the board, follow-ups, clients, vessels. */
 export function useCanWriteOps(): boolean {
-  return useAuthStore((s) => s.user?.role === 'Admin' || s.user?.role === 'Ops')
+  return useCan('portcalls.manage')
 }
 
 /** Finance team (or Admin) may write invoices. */
 export function useCanWriteFinance(): boolean {
-  return useAuthStore((s) => s.user?.role === 'Admin' || s.user?.role === 'Finance')
+  return useCan('invoices.manage')
 }
 
 /** PR team (or Admin/Ops) may write requests on board. */
 export function useCanWritePR(): boolean {
-  return useAuthStore((s) => s.user?.role === 'Admin' || s.user?.role === 'PR' || s.user?.role === 'Ops')
+  return useCan('requests.create')
 }
