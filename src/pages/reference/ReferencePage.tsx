@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { useCanWriteOps, useIsAdmin } from '@/store/auth'
 import { getErrorMessage } from '@/lib/errors'
+import { useDirty } from '@/hooks/use-dirty'
 import type { ReferenceRow } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -86,6 +87,7 @@ export default function ReferencePage() {
   const [editing, setEditing] = useState<ReferenceRow | null>(null)
   const [form, setForm] = useState<Record<string, string | boolean>>({})
   const [deleteTarget, setDeleteTarget] = useState<ReferenceRow | null>(null)
+  const dirty = useDirty(dialogOpen, form)
 
   const { data: rows = [], isLoading } = useQuery({
     queryKey: [table, { search }],
@@ -209,7 +211,7 @@ export default function ReferencePage() {
         </Table>
       </div>
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen} dirty={dirty}>
         <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{editing ? t('common.edit') : t('common.add')} — {t(config.titleKey)}</DialogTitle>

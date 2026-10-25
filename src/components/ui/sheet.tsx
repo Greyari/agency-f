@@ -3,6 +3,7 @@ import { XIcon } from "lucide-react"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { useNestedLayerGuard } from "@/hooks/use-nested-layer-guard"
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
@@ -47,11 +48,17 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  onPointerDownOutside,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  // Same rule as DialogContent: a click that belongs to a nested menu/list must not also close the sheet
+  // (the mobile sidebar holds the account dropdown).
+  const ignoreNestedLayerClick = useNestedLayerGuard()
+
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -69,6 +76,8 @@ function SheetContent({
             "inset-x-0 bottom-0 h-auto border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
           className
         )}
+        onPointerDownOutside={(event) => { ignoreNestedLayerClick(event); onPointerDownOutside?.(event) }}
+        onInteractOutside={(event) => { ignoreNestedLayerClick(event); onInteractOutside?.(event) }}
         {...props}
       >
         {children}

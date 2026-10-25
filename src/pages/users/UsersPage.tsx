@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { getErrorMessage } from '@/lib/errors'
+import { useDirty } from '@/hooks/use-dirty'
 import type { AgencyUser, Paginated } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -41,6 +42,8 @@ export default function UsersPage() {
   const [editing, setEditing] = useState<AgencyUser | null>(null)
   const [form, setForm] = useState<Form>(emptyForm)
   const [generatedPassword, setGeneratedPassword] = useState<string | null>(null)
+  // Once the one-time generated password is on screen the form is already saved.
+  const dirty = useDirty(dialogOpen && !generatedPassword, form)
 
   const { data, isLoading } = useQuery({
     queryKey: ['users', { search }],
@@ -143,7 +146,7 @@ export default function UsersPage() {
         </Table>
       </div>
 
-      <Dialog open={dialogOpen} onOpenChange={(o) => { setDialogOpen(o); if (!o) setGeneratedPassword(null) }}>
+      <Dialog open={dialogOpen} dirty={dirty} onOpenChange={(o) => { setDialogOpen(o); if (!o) setGeneratedPassword(null) }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{editing ? t('users.editUser') : t('users.addUser')}</DialogTitle>

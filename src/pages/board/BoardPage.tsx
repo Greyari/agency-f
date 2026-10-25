@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { getErrorMessage } from '@/lib/errors'
 import { formatDate } from '@/lib/format'
+import { useDirty } from '@/hooks/use-dirty'
 import { useCanWriteOps, useCanWriteFinance, useCanWritePR, useIsAdmin } from '@/store/auth'
 import type { Client, InvoiceSummary, Paginated, PortCall, InvoiceLineCategory } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -73,6 +74,7 @@ export default function BoardPage() {
   const [followUpNote, setFollowUpNote] = useState('')
   const [requestDesc, setRequestDesc] = useState('')
   const [requestCat, setRequestCat] = useState('')
+  const dirty = useDirty(dialogOpen, form)
 
   const { data, isLoading } = useQuery({
     queryKey: ['port-calls', { status, page, search }],
@@ -317,7 +319,7 @@ export default function BoardPage() {
       )}
 
       {/* New / edit call dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen} dirty={dirty}>
         <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editing ? t('board.editCall') : t('board.newCall')}</DialogTitle>

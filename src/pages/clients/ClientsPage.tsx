@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { getErrorMessage } from '@/lib/errors'
+import { useDirty } from '@/hooks/use-dirty'
 import { useCanWriteOps, useIsAdmin } from '@/store/auth'
 import type { Client } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -49,6 +50,7 @@ export default function ClientsPage() {
   const [editing, setEditing] = useState<Client | null>(null)
   const [form, setForm] = useState<Form>(emptyForm)
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null)
+  const dirty = useDirty(dialogOpen, form)
 
   const { data: rows = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['clients', { search }],
@@ -178,7 +180,7 @@ export default function ClientsPage() {
         </Table>
       </div>
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen} dirty={dirty}>
         <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{editing ? t('clients.editClient') : t('clients.addClient')}</DialogTitle>

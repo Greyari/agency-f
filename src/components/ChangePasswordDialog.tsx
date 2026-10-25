@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { getErrorMessage } from '@/lib/errors'
+import { useDirty } from '@/hooks/use-dirty'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -20,6 +21,7 @@ const empty = { currentPassword: '', newPassword: '', confirmPassword: '' }
 export default function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useTranslation()
   const [form, setForm] = useState(empty)
+  const dirty = useDirty(open, form)
 
   const close = (next: boolean) => {
     if (!next) setForm(empty)
@@ -38,7 +40,7 @@ export default function ChangePasswordDialog({ open, onOpenChange }: { open: boo
   const mismatch = form.confirmPassword !== '' && form.newPassword !== form.confirmPassword
 
   return (
-    <Dialog open={open} onOpenChange={close}>
+    <Dialog open={open} onOpenChange={close} dirty={dirty}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('auth.changePassword')}</DialogTitle>

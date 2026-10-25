@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { getErrorMessage } from '@/lib/errors'
 import { formatDate, formatMoney } from '@/lib/format'
+import { useDirty } from '@/hooks/use-dirty'
 import { useCanWriteFinance, useIsAdmin } from '@/store/auth'
 import type { Client, Invoice, InvoiceLine, Paginated, PortCall, InvoiceLineCategory, InvoiceLineAttachment } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -100,6 +101,11 @@ export default function InvoicesPage() {
     : emptyHeader)
   const [lines, setLines] = useState<InvoiceLine[]>([{ description: '', amount: '' }])
   const [viewing, setViewing] = useState<Invoice | null>(null)
+  // Only what the user types counts: ids and uploaded attachments are already saved server-side.
+  const dirty = useDirty(dialogOpen, {
+    header,
+    lines: lines.map((l) => ({ description: l.description, amount: l.amount, cost: l.cost ?? '', category_id: l.category_id ?? null })),
+  })
 
   const { data, isLoading } = useQuery({
     queryKey: ['invoices', { status, page, search }],
@@ -458,7 +464,7 @@ export default function InvoicesPage() {
       )}
 
       {/* Create / edit dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen} dirty={dirty}>
         <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editing ? t('invoices.editInvoice') : t('invoices.newInvoice')}</DialogTitle>
