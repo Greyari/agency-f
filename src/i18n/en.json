@@ -459,7 +459,11 @@
       "audit_archived": "Archived old audit rows",
       "created": "Created",
       "updated": "Updated",
-      "deleted": "Deleted"
+      "deleted": "Deleted",
+      "attachment_uploaded": "Uploaded an attachment",
+      "attachment_downloaded": "Downloaded an attachment",
+      "attachment_deleted": "Deleted an attachment",
+      "invoices_exported": "Exported invoices"
     }
   }
 }

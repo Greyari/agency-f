@@ -457,7 +457,11 @@
       "audit_archived": "Mengarsipkan baris audit lama",
       "created": "Dibuat",
       "updated": "Diubah",
-      "deleted": "Dihapus"
+      "deleted": "Dihapus",
+      "attachment_uploaded": "Mengunggah lampiran",
+      "attachment_downloaded": "Mengunduh lampiran",
+      "attachment_deleted": "Menghapus lampiran",
+      "invoices_exported": "Mengekspor invoice"
     }
   }
 }
