@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Outlet, NavLink, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/auth'
@@ -14,9 +15,10 @@ import {
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
+import ChangePasswordDialog from '@/components/ChangePasswordDialog'
 import {
   LayoutDashboard, Globe, LogOut, ChevronDown, Anchor, Ship,
-  ReceiptText, Building, UserCog, TrendingUp,
+  ReceiptText, Building, UserCog, TrendingUp, KeyRound,
 } from 'lucide-react'
 
 const operationsNav = [
@@ -36,6 +38,7 @@ function AppSidebar() {
   const navigate = useNavigate()
   const isAdmin = user?.role === 'Admin'
   const canFinance = user?.role === 'Admin' || user?.role === 'Finance'
+  const [passwordOpen, setPasswordOpen] = useState(false)
 
   const handleLogout = async () => {
     try { await api.post('/auth/logout') } catch { /* token may already be dead */ }
@@ -201,6 +204,10 @@ function AppSidebar() {
                   <Globe className="mr-2 size-4" />
                   {i18n.language === 'id' ? 'English' : 'Bahasa Indonesia'}
                 </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setPasswordOpen(true)}>
+                  <KeyRound className="mr-2 size-4" />
+                  {t('auth.changePassword')}
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
                   <LogOut className="mr-2 size-4" />
@@ -212,6 +219,7 @@ function AppSidebar() {
         </SidebarMenu>
       </SidebarFooter>
       <SidebarRail />
+      <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
     </Sidebar>
   )
 }

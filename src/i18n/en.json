@@ -21,7 +21,13 @@
     "signIn": "Sign in",
     "signingIn": "Signing in…",
     "invalidLogin": "Invalid email or password.",
-    "logout": "Log out"
+    "logout": "Log out",
+    "changePassword": "Change password",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "confirmPassword": "Confirm new password",
+    "passwordMismatch": "The new passwords do not match.",
+    "passwordChanged": "Password changed. Other sessions have been signed out."
   },
   "common": {
     "search": "Search…",

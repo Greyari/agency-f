@@ -21,7 +21,13 @@
     "signIn": "Masuk",
     "signingIn": "Sedang masuk…",
     "invalidLogin": "Email atau kata sandi salah.",
-    "logout": "Keluar"
+    "logout": "Keluar",
+    "changePassword": "Ganti kata sandi",
+    "currentPassword": "Kata sandi saat ini",
+    "newPassword": "Kata sandi baru",
+    "confirmPassword": "Ulangi kata sandi baru",
+    "passwordMismatch": "Kata sandi baru tidak sama.",
+    "passwordChanged": "Kata sandi diganti. Sesi lain sudah dikeluarkan."
   },
   "common": {
     "search": "Cari…",
