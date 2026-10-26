@@ -16,6 +16,9 @@ export SESSION_DRIVER=array CACHE_STORE=database QUEUE_CONNECTION=sync MAIL_MAIL
 export PASSPORT_PASSWORD_CLIENT_ID=0199aaaa-0000-7000-8000-000000000001
 export PASSPORT_PASSWORD_CLIENT_SECRET=e2e-secret-not-real
 export SEED_USER_PASSWORD='choose-a-test-password'
+# The API allows 60 requests a minute per user. The suite shares one session per role and fires far more,
+# so without this the lists answer 429 and specs fail with "Could not load…" (seen 2026-10-26).
+export API_RATE_LIMIT_PER_MINUTE=100000
 
 touch "$DB_DATABASE"
 php artisan migrate --force
