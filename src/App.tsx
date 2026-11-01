@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from '@/components/ui/sonner'
 import { can, useAuthStore } from '@/store/auth'
@@ -7,7 +7,7 @@ import '@/i18n'
 import AppLayout from '@/layouts/AppLayout'
 import LoginPage from '@/pages/auth/LoginPage'
 import DashboardPage from '@/pages/dashboard/DashboardPage'
-import BoardPage from '@/pages/board/BoardPage'
+import JobOrdersPage from '@/pages/job-orders/JobOrdersPage'
 import InvoicesPage from '@/pages/invoices/InvoicesPage'
 import ClientsPage from '@/pages/clients/ClientsPage'
 import ReferencePage from '@/pages/reference/ReferencePage'
@@ -36,6 +36,12 @@ function ProtectedRoute({ children, permission }: { children: React.ReactNode; p
   return <>{children}</>
 }
 
+/** /board was the job order board before B3: bookmarks and old links keep working, ?status= included. */
+function LegacyBoardRedirect() {
+  const { search } = useLocation()
+  return <Navigate to={`/job-orders${search}`} replace />
+}
+
 export default function App() {
   const { accessToken } = useAuthStore()
 
@@ -48,7 +54,8 @@ export default function App() {
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="dashboard/executive" element={<ProtectedRoute permission="reports.view"><ExecutiveDashboardPage /></ProtectedRoute>} />
-            <Route path="board" element={<BoardPage />} />
+            <Route path="job-orders" element={<JobOrdersPage />} />
+            <Route path="board" element={<LegacyBoardRedirect />} />
             <Route path="invoices" element={<InvoicesPage />} />
             <Route path="clients" element={<ClientsPage />} />
             <Route path="reference/:table" element={<ReferencePage />} />

@@ -25,6 +25,12 @@ export function formatDateTime(value?: string | Date | null, placeholder = '—'
   return d ? format(d, 'dd-MM-yyyy HH:mm') : placeholder
 }
 
+/** An ISO instant from the API as the value of an <input type="datetime-local">, in the browser's time zone. */
+export function toDateTimeLocal(value?: string | null): string {
+  const d = toDate(value)
+  return d ? format(d, "yyyy-MM-dd'T'HH:mm") : ''
+}
+
 /** Localized long form, e.g. "07 Juni 2026" / "07 June 2026". */
 export function formatDateLong(value?: string | Date | null, lang = 'id', placeholder = '—'): string {
   const d = toDate(value)

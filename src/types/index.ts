@@ -1,3 +1,5 @@
+import type { Currency } from '@/lib/currency'
+
 export type Role = 'Admin' | 'Ops' | 'Finance' | 'PR'
 
 export interface AuthUser {
@@ -104,6 +106,8 @@ export interface Client {
   contact_phone: string | null
   synced_at: string | null
   is_active: boolean
+  default_currency: Currency
+  payment_terms_days: number | null
 }
 
 export interface FollowUp {
@@ -141,11 +145,11 @@ export interface InvoiceLine {
 
 export interface Invoice {
   id: string
-  port_call_id: string
+  job_order_id: string
   client_id: string | null
   invoice_number: string
   type: 'proforma' | 'final'
-  currency: 'USD' | 'SGD' | 'IDR'
+  currency: Currency
   invoice_date: string | null
   billed_to: string | null
   status: 'draft' | 'sent' | 'paid'
@@ -154,7 +158,7 @@ export interface Invoice {
   sent_at?: string | null
   paid_at?: string | null
   lines?: InvoiceLine[]
-  port_call?: { id: string; vessel_name: string; owner_name?: string | null }
+  job_order?: { id: string; jo_number: string; vessel_name: string; owner_name?: string | null }
   client?: { id: string; name: string } | null
 }
 
@@ -162,14 +166,22 @@ export interface InvoiceSummary {
   id: string
   invoice_number: string
   type: 'proforma' | 'final'
-  currency: 'USD' | 'SGD' | 'IDR'
+  currency: Currency
   status: 'draft' | 'sent' | 'paid'
   total: string
   lines_count: number
 }
 
-export interface PortCall {
+export interface JobOrder {
   id: string
+  jo_number: string
+  currency: Currency
+  ata: string | null
+  atd: string | null
+  marketing_pic_id: number | null
+  ops_pic_id: number | null
+  marketing_pic?: { id: number; name: string } | null
+  ops_pic?: { id: number; name: string } | null
   vessel_name: string
   owner_id: string | null
   owner_name: string | null

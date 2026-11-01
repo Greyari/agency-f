@@ -10,8 +10,8 @@ import type { SeedRole } from './support/session'
 const ROUTES: { path: string; roles: SeedRole[] }[] = [
   { path: '/dashboard', roles: ['Admin', 'Ops', 'Finance', 'PR'] },
   { path: '/dashboard/executive', roles: ['Admin', 'Finance'] },
-  { path: '/board?status=enquiry', roles: ['Admin', 'Ops', 'Finance', 'PR'] },
-  { path: '/board?status=ongoing', roles: ['Admin', 'Ops', 'Finance', 'PR'] },
+  { path: '/job-orders?status=enquiry', roles: ['Admin', 'Ops', 'Finance', 'PR'] },
+  { path: '/job-orders?status=ongoing', roles: ['Admin', 'Ops', 'Finance', 'PR'] },
   { path: '/invoices', roles: ['Admin', 'Ops', 'Finance', 'PR'] },
   { path: '/clients', roles: ['Admin', 'Ops', 'Finance', 'PR'] },
   { path: '/reference/vessels', roles: ['Admin', 'Ops'] },

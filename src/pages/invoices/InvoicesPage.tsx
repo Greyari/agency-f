@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { getErrorMessage } from '@/lib/errors'
 import { formatDate, formatMoney } from '@/lib/format'
-import { categoryToOption, clientLookup, invoicablePortCallLookup } from '@/lib/lookups'
+import { categoryToOption, clientLookup, invoicableJobOrderLookup } from '@/lib/lookups'
 import { useDirty } from '@/hooks/use-dirty'
 import { useCan } from '@/store/auth'
 import type { Invoice, InvoiceLine, Paginated, InvoiceLineCategory, InvoiceLineAttachment } from '@/types'
@@ -45,11 +45,13 @@ const statusVariant: Record<string, 'outline' | 'secondary' | 'default'> = {
 }
 
 // Module-level so the option sources keep one identity across renders.
-const portCallLookup = invoicablePortCallLookup()
+const jobOrderLookup = invoicableJobOrderLookup()
 const activeClientLookup = clientLookup(true)
 
+const jobOrderLabel = (jo?: Invoice['job_order']) => (jo ? `${jo.jo_number} · ${jo.vessel_name}` : '—')
+
 const emptyHeader = {
-  portCallId: '', clientId: '', invoiceNumber: '', type: 'proforma', currency: 'USD',
+  jobOrderId: '', clientId: '', invoiceNumber: '', type: 'proforma', currency: 'USD',
   invoiceDate: '', billedTo: '', notes: '',
 }
 
@@ -100,11 +102,12 @@ export default function InvoicesPage() {
 
   // Deep-link from the board's "Create invoice" shortcut: open the create
   // dialog pre-filled on first render (lazy init — no effect needed).
-  const prefillPortCallId = canWrite ? params.get('portCallId') : null
-  const [dialogOpen, setDialogOpen] = useState(() => !!prefillPortCallId)
+  // portCallId: links written before B3. Remove in B4 with the API alias.
+  const prefillJobOrderId = canWrite ? (params.get('jobOrderId') ?? params.get('portCallId')) : null
+  const [dialogOpen, setDialogOpen] = useState(() => !!prefillJobOrderId)
   const [editing, setEditing] = useState<Invoice | null>(null)
-  const [header, setHeader] = useState(() => prefillPortCallId
-    ? { ...emptyHeader, portCallId: prefillPortCallId, clientId: params.get('clientId') ?? '', billedTo: params.get('billedTo') ?? '' }
+  const [header, setHeader] = useState(() => prefillJobOrderId
+    ? { ...emptyHeader, jobOrderId: prefillJobOrderId, clientId: params.get('clientId') ?? '', billedTo: params.get('billedTo') ?? '' }
     : emptyHeader)
   const [lines, setLines] = useState<InvoiceLine[]>([{ description: '', amount: '' }])
   const [viewing, setViewing] = useState<Invoice | null>(null)
@@ -134,7 +137,7 @@ export default function InvoicesPage() {
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['invoices'] })
     void qc.invalidateQueries({ queryKey: ['dashboard'] })
-    void qc.invalidateQueries({ queryKey: ['port-calls'] })
+    void qc.invalidateQueries({ queryKey: ['job-orders'] })
   }
 
   const save = useMutation({
@@ -168,16 +171,16 @@ export default function InvoicesPage() {
   const [splittingLine, setSplittingLine] = useState<InvoiceLine | null>(null)
   const [targetInvoiceId, setTargetInvoiceId] = useState('')
 
-  const { data: portCallInvoices = [] } = useQuery({
-    queryKey: ['invoices', 'portCall', header.portCallId],
+  const { data: jobOrderInvoices = [] } = useQuery({
+    queryKey: ['invoices', 'jobOrder', header.jobOrderId],
     queryFn: async () => {
-      if (!header.portCallId) return []
+      if (!header.jobOrderId) return []
       const res = await api.get<Paginated<Invoice>>('/invoices', {
-        params: { portCallId: header.portCallId, perPage: 50 },
+        params: { jobOrderId: header.jobOrderId, perPage: 50 },
       })
       return res.data.data
     },
-    enabled: !!header.portCallId && !!splittingLine,
+    enabled: !!header.jobOrderId && !!splittingLine,
   })
 
   const splitLine = useMutation({
@@ -233,7 +236,7 @@ export default function InvoicesPage() {
   const openEdit = (inv: Invoice) => {
     setEditing(inv)
     setHeader({
-      portCallId: inv.port_call_id, clientId: inv.client_id ?? '', invoiceNumber: inv.invoice_number,
+      jobOrderId: inv.job_order_id, clientId: inv.client_id ?? '', invoiceNumber: inv.invoice_number,
       type: inv.type, currency: inv.currency, invoiceDate: inv.invoice_date ?? '',
       billedTo: inv.billed_to ?? '', notes: inv.notes ?? '',
     })
@@ -244,7 +247,7 @@ export default function InvoicesPage() {
   // Strip the deep-link params from the URL once consumed (navigation only,
   // no React state) so a refresh doesn't reopen the dialog.
   useEffect(() => {
-    if (prefillPortCallId) setParams({}, { replace: true })
+    if (prefillJobOrderId) setParams({}, { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -358,7 +361,7 @@ export default function InvoicesPage() {
           <TableHeader>
             <TableRow>
               <TableHead>{t('invoices.number')}</TableHead>
-              <TableHead>{t('invoices.portCall')}</TableHead>
+              <TableHead>{t('invoices.jobOrder')}</TableHead>
               <TableHead>{t('invoices.billedTo')}</TableHead>
               <TableHead>{t('invoices.type')}</TableHead>
               <TableHead className="text-right">{t('invoices.total')}</TableHead>
@@ -387,7 +390,7 @@ export default function InvoicesPage() {
             {rows.map((inv) => (
               <TableRow key={inv.id}>
                 <TableCell className="font-medium">{inv.invoice_number}</TableCell>
-                <TableCell>{inv.port_call?.vessel_name ?? '—'}</TableCell>
+                <TableCell>{jobOrderLabel(inv.job_order)}</TableCell>
                 <TableCell>{inv.billed_to ?? inv.client?.name ?? '—'}</TableCell>
                 <TableCell>{t(`invoices.${inv.type}`)}</TableCell>
                 <TableCell className="text-right font-medium">{formatMoney(inv.currency, inv.total)}</TableCell>
@@ -428,7 +431,7 @@ export default function InvoicesPage() {
               <Badge variant={statusVariant[inv.status]}>{t(`invoices.${inv.status}`)}</Badge>
             </div>
             <div className="text-sm text-muted-foreground flex justify-between">
-              <div>{inv.port_call?.vessel_name ?? '—'}</div>
+              <div>{jobOrderLabel(inv.job_order)}</div>
               <div>{t(`invoices.${inv.type}`)}</div>
             </div>
             <div className="text-sm text-muted-foreground">
@@ -477,13 +480,13 @@ export default function InvoicesPage() {
                 </div>
               </div>
               <div className="grid gap-2 sm:col-span-2">
-                <Label>{t('invoices.portCall')} *</Label>
+                <Label>{t('invoices.jobOrder')} *</Label>
                 <SearchableSelect
-                  {...portCallLookup}
-                  aria-label={t('invoices.portCall')}
+                  {...jobOrderLookup}
+                  aria-label={t('invoices.jobOrder')}
                   placeholder="—"
-                  value={header.portCallId || null}
-                  onChange={(v) => setHeader((h) => ({ ...h, portCallId: v ?? '' }))}
+                  value={header.jobOrderId || null}
+                  onChange={(v) => setHeader((h) => ({ ...h, jobOrderId: v ?? '' }))}
                 />
               </div>
               <div className="grid gap-2">
@@ -636,7 +639,7 @@ export default function InvoicesPage() {
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>{t('common.cancel')}</Button>
-              <Button type="submit" disabled={save.isPending || !header.portCallId || !header.invoiceNumber}>
+              <Button type="submit" disabled={save.isPending || !header.jobOrderId || !header.invoiceNumber}>
                 {save.isPending ? t('common.saving') : t('common.save')}
               </Button>
             </DialogFooter>
@@ -658,7 +661,7 @@ export default function InvoicesPage() {
                 <SelectValue placeholder={t('invoices.moveLineTarget')} />
               </SelectTrigger>
               <SelectContent>
-                {portCallInvoices.filter(inv => inv.id !== editing?.id && inv.status !== 'paid').map((inv) => (
+                {jobOrderInvoices.filter(inv => inv.id !== editing?.id && inv.status !== 'paid').map((inv) => (
                   <SelectItem key={inv.id} value={inv.id}>{inv.invoice_number} ({t(`invoices.${inv.type}`)})</SelectItem>
                 ))}
               </SelectContent>
@@ -698,7 +701,7 @@ export default function InvoicesPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-2 rounded-md border p-3">
                   <div><span className="text-muted-foreground">{t('invoices.billedTo')}:</span> {viewing.billed_to ?? viewing.client?.name ?? '—'}</div>
-                  <div><span className="text-muted-foreground">{t('invoices.portCall')}:</span> {viewing.port_call?.vessel_name ?? '—'}</div>
+                  <div><span className="text-muted-foreground">{t('invoices.jobOrder')}:</span> {jobOrderLabel(viewing.job_order)}</div>
                 </div>
                 <Table>
                   <TableHeader>

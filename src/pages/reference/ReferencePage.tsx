@@ -107,8 +107,8 @@ export default function ReferencePage() {
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: [table] })
-    // A vessel rename is copied onto its port calls' vessel_name.
-    void qc.invalidateQueries({ queryKey: ['port-calls'] })
+    // A vessel rename is copied onto its job orders' vessel_name.
+    void qc.invalidateQueries({ queryKey: ['job-orders'] })
   }
 
   const save = useMutation({

@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Download, FileText, Settings2, X } from 'lucide-react'
 import { api } from '@/api/client'
 import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
-import { eventKey } from '@/lib/audit'
+import { eventKey, subjectKey } from '@/lib/audit'
 import { formatDateTime } from '@/lib/format'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import type { AuditExportStatus, AuditItem, AgencyUser, Paginated } from '@/types'
@@ -280,7 +280,7 @@ function DetailDialog({ item, onClose }: { item: AuditItem | null; onClose: () =
             <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1">
               <dt className="text-muted-foreground">{t('audit.time')}</dt><dd>{formatDateTime(item.created_at)}</dd>
               <dt className="text-muted-foreground">{t('audit.user')}</dt><dd>{item.causer ? `${item.causer.name} (${item.causer.email})` : t('audit.system')}</dd>
-              <dt className="text-muted-foreground">{t('audit.record')}</dt><dd>{item.subject_type ? `${item.subject_type} ${item.subject_id ?? ''}` : '—'}</dd>
+              <dt className="text-muted-foreground">{t('audit.record')}</dt><dd>{item.subject_type ? `${t(subjectKey(item.subject_type), { defaultValue: item.subject_type })} ${item.subject_id ?? ''}` : '—'}</dd>
               <dt className="text-muted-foreground">{t('audit.address')}</dt><dd>{item.ip_address ?? '—'}</dd>
               <dt className="text-muted-foreground">{t('audit.browser')}</dt><dd>{item.browser ?? '—'}</dd>
             </dl>

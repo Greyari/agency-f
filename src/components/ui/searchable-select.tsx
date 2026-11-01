@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 
 /**
  * The project's one dropdown with a search box. Use it instead of <Select> whenever a list can pass ~10
- * entries or comes from a table that grows (clients, port calls, categories).
+ * entries or comes from a table that grows (clients, job orders, categories).
  *
  *   <SearchableSelect options={categories.map(...)} value=… onChange=… />          // list already in memory
  *   <SearchableSelect queryKey={…} loadOptions={…} loadSelected={…} value=… … />    // searched + paged on the server

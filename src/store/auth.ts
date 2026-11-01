@@ -45,7 +45,7 @@ export const useAuthStore = create<AuthState>()(
  */
 const DEFAULTS: Record<string, string[]> = {
   'clients.manage': ['Admin', 'Ops'], 'clients.delete': ['Admin'],
-  'portcalls.manage': ['Admin', 'Ops'], 'portcalls.delete': ['Admin'], 'requests.create': ['Admin', 'Ops', 'PR'],
+  'joborders.manage': ['Admin', 'Ops'], 'joborders.delete': ['Admin'], 'requests.create': ['Admin', 'Ops', 'PR'],
   'vessels.create': ['Admin', 'Ops'], 'vessels.manage': ['Admin'],
   'invoices.manage': ['Admin', 'Finance'], 'invoices.delete': ['Admin'], 'attachments.manage': ['Admin', 'Ops', 'Finance', 'PR'],
   'reports.view': ['Admin', 'Finance'], 'categories.manage': ['Admin'],
@@ -68,7 +68,7 @@ export function useIsAdmin(): boolean {
 
 /** Ops team (or Admin) may write the board, follow-ups, clients, vessels. */
 export function useCanWriteOps(): boolean {
-  return useCan('portcalls.manage')
+  return useCan('joborders.manage')
 }
 
 /** Finance team (or Admin) may write invoices. */

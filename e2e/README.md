@@ -11,7 +11,7 @@ cd agency-backend-laravel
 
 # Throw-away database + deterministic secrets. Process env wins over .env, so .env is never read for these.
 export DB_CONNECTION=sqlite DB_DATABASE="$PWD/storage/e2e.sqlite" DB_URL=
-export APP_ENV=local APP_DEBUG=true APP_KEY="base64:$(printf 'e2e-key-agency-0123456789012345' | base64)"
+export APP_ENV=local APP_DEBUG=true APP_KEY="base64:$(printf 'e2e-key-agency-01234567890123456' | base64)"
 export SESSION_DRIVER=array CACHE_STORE=database QUEUE_CONNECTION=sync MAIL_MAILER=log BCRYPT_ROUNDS=4
 export PASSPORT_PASSWORD_CLIENT_ID=0199aaaa-0000-7000-8000-000000000001
 export PASSPORT_PASSWORD_CLIENT_SECRET=e2e-secret-not-real
@@ -24,11 +24,11 @@ touch "$DB_DATABASE"
 php artisan migrate --force
 php artisan db:seed --force                              # admin/ops/finance/pr @agency.local + categories
 php artisan agency:ensure-passport-client
-php artisan db:seed --class=E2eFixtureSeeder --force     # 1,500 clients, 1,200 vessels, 400 port calls
+php artisan db:seed --class=E2eFixtureSeeder --force     # 1,500 clients, 1,200 vessels, 400 job orders (E2E_CLIENTS, E2E_VESSELS and E2E_JOB_ORDERS change the counts)
 php -S 127.0.0.1:8005 -t public                          # enable opcache in php.ini, or every request costs ~0.7 s
 ```
 
-`storage/e2e.sqlite` is untracked (`storage/` is ignored). Delete it to start over.
+`storage/e2e.sqlite` is untracked (`storage/` is ignored). Delete it to start over, and always start from a fresh file when you move to a build that has B3: its migration renames port_calls to job_orders.
 
 ## 2. Start the SPA (this repo)
 

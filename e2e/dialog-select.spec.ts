@@ -30,7 +30,7 @@ async function center(locator: ReturnType<Page['locator']>) {
 
 type Dialog = ReturnType<Page['locator']>
 
-// In the invoice form: combobox #0 = Port call (searchable), #1 = Type (plain Radix Select).
+// In the invoice form: combobox #0 = Job order (searchable), #1 = Type (plain Radix Select).
 const kinds: Record<string, (dialog: Dialog) => ReturnType<Page['locator']>> = {
   'searchable list': (dialog) => dialog.locator('[role="combobox"]').nth(0),
   'plain select': (dialog) => dialog.locator('[role="combobox"]').nth(1),

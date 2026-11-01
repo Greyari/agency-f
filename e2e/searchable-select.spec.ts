@@ -1,7 +1,7 @@
 import { test, expect, type Page } from './support/test'
 
 /**
- * SearchableSelect against the 1,500-client / 400-port-call fixture (E2eFixtureSeeder).
+ * SearchableSelect against the 1,500-client / 400-job-order fixture (E2eFixtureSeeder).
  * It proves the list is searched and paged on the SERVER (the DOM never holds the whole table), that
  * keyboard and screen-reader semantics hold, and that all of it works inside a modal.
  */
@@ -123,11 +123,12 @@ test.describe('SearchableSelect (server-side)', () => {
 
   test('the saved value of an edited record is labelled even when it is not on page 1', async ({ as }) => {
     const page = await as('Admin')
-    await page.goto('/board?status=ongoing')
+    await page.goto('/job-orders?status=ongoing')
     const firstRow = page.locator('tbody tr').first()
     await expect(firstRow).toBeVisible()
     // The first row is a one-cell skeleton until the list arrives: wait for the real owner cell.
-    const ownerCell = firstRow.locator('td').nth(1)
+    // Column 0 is the JO number, so the client is the third cell.
+    const ownerCell = firstRow.locator('td').nth(2)
     await expect(ownerCell).toHaveText(/\S/)
     const owner = (await ownerCell.innerText()).trim()
     await firstRow.getByRole('button', { name: /details/i }).click()

@@ -5,7 +5,7 @@ import { test, expect } from './support/test'
  * which tells the user their data is gone.
  */
 const LISTS = [
-  { name: 'Board', path: '/board?status=ongoing', api: /\/api\/v1\/port-calls(\?.*)?$/ },
+  { name: 'Board', path: '/job-orders?status=ongoing', api: /\/api\/v1\/job-orders(\?.*)?$/ },
   { name: 'Invoices', path: '/invoices', api: /\/api\/v1\/invoices(\?.*)?$/ },
   { name: 'Clients', path: '/clients', api: /\/api\/v1\/clients(\?.*)?$/ },
   { name: 'Vessels', path: '/reference/vessels', api: /\/api\/v1\/vessels(\?.*)?$/ },

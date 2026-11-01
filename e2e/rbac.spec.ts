@@ -16,9 +16,9 @@ const FORBIDDEN: Record<SeedRole, string[]> = {
 }
 const ALLOWED: Record<SeedRole, string[]> = {
   Admin: ['/admin/users', '/admin/roles', '/admin/audit', '/reports/revenue', '/dashboard/executive', '/account'],
-  Ops: ['/board', '/clients', '/invoices', '/account'],
+  Ops: ['/job-orders', '/clients', '/invoices', '/account'],
   Finance: ['/reports/revenue', '/dashboard/executive', '/invoices', '/account'],
-  PR: ['/board', '/invoices', '/clients', '/account'],
+  PR: ['/job-orders', '/invoices', '/clients', '/account'],
 }
 
 for (const role of Object.keys(FORBIDDEN) as SeedRole[]) {
@@ -58,7 +58,7 @@ test.describe('menu', () => {
   test('Ops sees operations but neither reports nor administration', async ({ as }) => {
     const page = await as('Ops')
     await page.goto('/dashboard')
-    await expect(link(page, '/board').first()).toBeVisible()
+    await expect(link(page, '/job-orders').first()).toBeVisible()
     for (const href of ['/admin/users', '/admin/roles', '/admin/audit', '/reports/revenue', '/dashboard/executive']) {
       await expect(link(page, href)).toHaveCount(0)
     }

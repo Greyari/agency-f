@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
+import { CURRENCIES, type Currency } from '@/lib/currency'
 import { useDirty } from '@/hooks/use-dirty'
 import { useCan } from '@/store/auth'
 import type { Client, Paginated } from '@/types'
@@ -26,6 +27,9 @@ import {
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
 import { FieldError } from '@/components/ui/field-error'
 import { QueryError } from '@/components/ui/query-error'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -37,10 +41,12 @@ const PAGE_SIZE = 25
 type Form = {
   name: string; legalName: string; contactName: string; contactEmail: string
   contactPhone: string; billingAddress: string; isActive: boolean
+  defaultCurrency: Currency; paymentTermsDays: string
 }
 const emptyForm: Form = {
   name: '', legalName: '', contactName: '', contactEmail: '',
   contactPhone: '', billingAddress: '', isActive: true,
+  defaultCurrency: 'USD', paymentTermsDays: '',
 }
 
 export default function ClientsPage() {
@@ -74,6 +80,8 @@ export default function ClientsPage() {
         name: form.name, legalName: form.legalName, contactName: form.contactName,
         contactEmail: form.contactEmail, contactPhone: form.contactPhone,
         billingAddress: form.billingAddress, isActive: form.isActive,
+        defaultCurrency: form.defaultCurrency,
+        paymentTermsDays: form.paymentTermsDays === '' ? null : Number(form.paymentTermsDays),
       }
       return editing ? api.put(`/clients/${editing.id}`, body) : api.post('/clients', body)
     },
@@ -106,6 +114,8 @@ export default function ClientsPage() {
       name: c.name, legalName: c.legal_name ?? '', contactName: c.contact_name ?? '',
       contactEmail: c.contact_email ?? '', contactPhone: c.contact_phone ?? '',
       billingAddress: c.billing_address ?? '', isActive: c.is_active,
+      defaultCurrency: c.default_currency ?? 'USD',
+      paymentTermsDays: c.payment_terms_days == null ? '' : String(c.payment_terms_days),
     })
     setDialogOpen(true)
   }
@@ -235,6 +245,26 @@ export default function ClientsPage() {
             <div className="grid gap-2">
               <Label>{t('clients.billingAddress')}</Label>
               <Textarea rows={2} value={form.billingAddress} onChange={(e) => setForm((f) => ({ ...f, billingAddress: e.target.value }))} />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-2">
+                <Label htmlFor="client-default-currency">{t('clients.defaultCurrency')}</Label>
+                <Select value={form.defaultCurrency} onValueChange={(v) => setForm((f) => ({ ...f, defaultCurrency: v as Currency }))}>
+                  <SelectTrigger id="client-default-currency"><SelectValue /></SelectTrigger>
+                  <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+                </Select>
+                <FieldError message={fieldErrors.defaultCurrency} />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="client-payment-terms">{t('clients.paymentTerms')}</Label>
+                <Input
+                  id="client-payment-terms" type="number" min={0} max={365} inputMode="numeric"
+                  value={form.paymentTermsDays}
+                  onChange={(e) => setForm((f) => ({ ...f, paymentTermsDays: e.target.value }))}
+                  aria-invalid={!!fieldErrors.paymentTermsDays}
+                />
+                <FieldError message={fieldErrors.paymentTermsDays} />
+              </div>
             </div>
             {editing && (
               <label className="flex items-center gap-2 text-sm">

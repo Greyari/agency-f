@@ -4,12 +4,13 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
-import { getErrorMessage } from '@/lib/errors'
-import { formatDate } from '@/lib/format'
-import { categoryToOption, clientLookup } from '@/lib/lookups'
+import { CURRENCIES, type Currency } from '@/lib/currency'
+import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
+import { formatDate, formatDateTime, toDateTimeLocal } from '@/lib/format'
+import { categoryToOption, clientLookup, picLookup } from '@/lib/lookups'
 import { useDirty } from '@/hooks/use-dirty'
 import { useCan } from '@/store/auth'
-import type { InvoiceSummary, Paginated, PortCall, InvoiceLineCategory } from '@/types'
+import type { InvoiceSummary, Paginated, JobOrder, InvoiceLineCategory } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -23,9 +24,13 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
+import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { FieldError } from '@/components/ui/field-error'
 import { QueryError } from '@/components/ui/query-error'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -35,10 +40,35 @@ import { Plus, Eye, Anchor, Ship as ShipIcon, XCircle, MessageSquarePlus, Receip
 // Module-level so the option source keeps one identity across renders.
 const activeClientLookup = clientLookup(true)
 
-const emptyForm = {
-  vesselName: '', flag: '', grt: '', ownerId: '', ownerName: '',
-  eta: '', etd: '', location: '', superintendent: '', picInternal: '', notes: '',
+type Form = {
+  vesselName: string; flag: string; grt: string; ownerId: string; ownerName: string
+  eta: string; etd: string; ata: string; atd: string; location: string; superintendent: string
+  marketingPicId: string; opsPicId: string; currency: Currency | 'auto'; notes: string
 }
+
+const emptyForm: Form = {
+  vesselName: '', flag: '', grt: '', ownerId: '', ownerName: '',
+  eta: '', etd: '', ata: '', atd: '', location: '', superintendent: '',
+  marketingPicId: '', opsPicId: '', currency: 'auto', notes: '',
+}
+
+/** 'auto' lets the API take the client's default currency (create only). Datetimes go out as UTC ISO. */
+const toPayload = (f: Form) => ({
+  vesselName: f.vesselName, flag: f.flag, grt: f.grt, ownerId: f.ownerId, ownerName: f.ownerName,
+  eta: f.eta, etd: f.etd,
+  ata: f.ata ? new Date(f.ata).toISOString() : null,
+  atd: f.atd ? new Date(f.atd).toISOString() : null,
+  location: f.location, superintendent: f.superintendent, notes: f.notes,
+  marketingPicId: f.marketingPicId ? Number(f.marketingPicId) : null,
+  opsPicId: f.opsPicId ? Number(f.opsPicId) : null,
+  ...(f.currency === 'auto' ? {} : { currency: f.currency }),
+})
+
+/** Who is on it: the two PIC accounts, else the free-text PIC of a job order created before B3. */
+const picNames = (c: JobOrder) => [c.marketing_pic?.name, c.ops_pic?.name].filter(Boolean).join(' · ') || c.pic_internal || '—'
+
+/** Same rule as the API (JobOrder::hasBillableInvoices): the currency is fixed once Finance has real work on it. */
+const hasBillableInvoice = (c: JobOrder) => (c.invoices ?? []).some((i) => i.status !== 'draft' || i.lines_count > 0)
 
 const invoiceChipVariant: Record<string, 'outline' | 'secondary' | 'default'> = {
   draft: 'outline', sent: 'default', paid: 'secondary',
@@ -55,33 +85,35 @@ function bestInvoice(invoices?: InvoiceSummary[]): InvoiceSummary | null {
   return [...started].sort((a, b) => rank[b.status] - rank[a.status])[0]
 }
 
-export default function BoardPage() {
+export default function JobOrdersPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const canWrite = useCan('portcalls.manage')
+  const canWrite = useCan('joborders.manage')
   const canInvoice = useCan('invoices.manage')
   const canPR = useCan('requests.create')
-  const canDelete = useCan('portcalls.delete')
+  const canDelete = useCan('joborders.delete')
 
   const [status, setStatus] = useState(params.get('status') ?? 'enquiry')
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
 
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [form, setForm] = useState(emptyForm)
-  const [editing, setEditing] = useState<PortCall | null>(null)
-  const [deleting, setDeleting] = useState<PortCall | null>(null)
-  const [detail, setDetail] = useState<PortCall | null>(null)
+  const [form, setForm] = useState<Form>(emptyForm)
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
+  const [editing, setEditing] = useState<JobOrder | null>(null)
+  const [deleting, setDeleting] = useState<JobOrder | null>(null)
+  const [detail, setDetail] = useState<JobOrder | null>(null)
   const [followUpNote, setFollowUpNote] = useState('')
   const [requestDesc, setRequestDesc] = useState('')
   const [requestCat, setRequestCat] = useState('')
   const dirty = useDirty(dialogOpen, form)
+  const currencyLocked = !!editing && hasBillableInvoice(editing)
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['port-calls', { status, page, search }],
-    queryFn: async () => (await api.get<Paginated<PortCall>>('/port-calls', {
+    queryKey: ['job-orders', { status, page, search }],
+    queryFn: async () => (await api.get<Paginated<JobOrder>>('/job-orders', {
       params: { status, page, search: search || undefined },
     })).data,
   })
@@ -93,16 +125,15 @@ export default function BoardPage() {
   const categoryOptions = useMemo(() => categories.map(categoryToOption), [categories])
 
   const invalidate = () => {
-    void qc.invalidateQueries({ queryKey: ['port-calls'] })
+    void qc.invalidateQueries({ queryKey: ['job-orders'] })
     void qc.invalidateQueries({ queryKey: ['dashboard'] })
   }
 
-  // The PUT rewrites every header field it is sent, so the edit form always sends them all.
   // Status moves only through the lifecycle buttons; the vessel is edited on its own page.
   const save = useMutation({
     mutationFn: () => editing
-      ? api.put(`/port-calls/${editing.id}`, form)
-      : api.post('/port-calls', { ...form, status }),
+      ? api.put(`/job-orders/${editing.id}`, toPayload(form))
+      : api.post('/job-orders', { ...toPayload(form), status }),
     onSuccess: () => {
       toast.success(t('common.saved'))
       setDialogOpen(false)
@@ -110,11 +141,14 @@ export default function BoardPage() {
       setForm(emptyForm)
       invalidate()
     },
-    onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
+    onError: (e) => {
+      setFieldErrors(getFieldErrors(e))
+      toast.error(getErrorMessage(e, t('common.error')))
+    },
   })
 
   const destroy = useMutation({
-    mutationFn: (call: PortCall) => api.delete(`/port-calls/${call.id}`),
+    mutationFn: (call: JobOrder) => api.delete(`/job-orders/${call.id}`),
     onSuccess: () => {
       toast.success(t('common.deleted'))
       setDeleting(null)
@@ -124,28 +158,35 @@ export default function BoardPage() {
     onError: (e) => { toast.error(getErrorMessage(e, t('common.error'))); setDeleting(null) },
   })
 
-  const openCreate = () => { setEditing(null); setForm(emptyForm); setDialogOpen(true) }
-  const openEdit = (call: PortCall) => {
+  const openCreate = () => { setEditing(null); setForm(emptyForm); setFieldErrors({}); setDialogOpen(true) }
+  const openEdit = (jo: JobOrder) => {
     setDetail(null)
-    setEditing(call)
+    // The detail copy can be stale: a PR request raised from the dialog writes a line on the master draft, which makes
+    // the job order billable and locks its currency, but only the list is refetched. Start from the refreshed row.
+    const c = rows.find((r) => r.id === jo.id) ?? jo
+    setEditing(c)
+    setFieldErrors({})
     setForm({
-      vesselName: call.vessel_name, flag: call.vessel?.flag ?? '', grt: call.vessel?.grt ?? '',
-      ownerId: call.owner_id ?? '', ownerName: call.owner_name ?? '',
-      eta: call.eta ?? '', etd: call.etd ?? '', location: call.location ?? '',
-      superintendent: call.superintendent ?? '', picInternal: call.pic_internal ?? '', notes: call.notes ?? '',
+      vesselName: c.vessel_name, flag: c.vessel?.flag ?? '', grt: c.vessel?.grt ?? '',
+      ownerId: c.owner_id ?? '', ownerName: c.owner_name ?? '',
+      eta: c.eta ?? '', etd: c.etd ?? '', ata: toDateTimeLocal(c.ata), atd: toDateTimeLocal(c.atd),
+      location: c.location ?? '', superintendent: c.superintendent ?? '',
+      marketingPicId: c.marketing_pic_id ? String(c.marketing_pic_id) : '',
+      opsPicId: c.ops_pic_id ? String(c.ops_pic_id) : '',
+      currency: c.currency, notes: c.notes ?? '',
     })
     setDialogOpen(true)
   }
 
   const setCallStatus = useMutation({
-    mutationFn: ({ call, next }: { call: PortCall; next: string }) =>
-      api.post(`/port-calls/${call.id}/status`, { status: next }),
+    mutationFn: ({ call, next }: { call: JobOrder; next: string }) =>
+      api.post(`/job-orders/${call.id}/status`, { status: next }),
     onSuccess: () => { toast.success(t('common.saved')); setDetail(null); invalidate() },
     onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
   })
 
   const addFollowUp = useMutation({
-    mutationFn: (call: PortCall) => api.post(`/port-calls/${call.id}/follow-ups`, {
+    mutationFn: (call: JobOrder) => api.post(`/job-orders/${call.id}/follow-ups`, {
       date: new Date().toISOString().slice(0, 10),
       note: followUpNote,
     }),
@@ -159,7 +200,7 @@ export default function BoardPage() {
   })
 
   const addRequest = useMutation({
-    mutationFn: (call: PortCall) => api.post(`/port-calls/${call.id}/requests`, {
+    mutationFn: (call: JobOrder) => api.post(`/job-orders/${call.id}/requests`, {
       description: requestDesc,
       category_id: (!requestCat || requestCat === 'none') ? null : requestCat,
     }),
@@ -167,14 +208,14 @@ export default function BoardPage() {
       toast.success(t('common.saved'))
       setRequestDesc('')
       setRequestCat('')
-      // Cannot set detail directly here unless backend returns the full PortCall, but we can just invalidate.
+      // The detail copy is stale now (the new line makes the job order billable); openEdit reads the refreshed list row.
       invalidate()
     },
     onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
   })
 
-  const goCreateInvoice = (call: PortCall) => {
-    const params = new URLSearchParams({ portCallId: call.id })
+  const goCreateInvoice = (call: JobOrder) => {
+    const params = new URLSearchParams({ jobOrderId: call.id })
     if (call.owner_name) params.set('billedTo', call.owner_name)
     if (call.owner_id) params.set('clientId', call.owner_id)
     navigate(`/invoices?${params.toString()}`)
@@ -210,6 +251,7 @@ export default function BoardPage() {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead>{t('board.joNumber')}</TableHead>
               <TableHead>{t('board.vessel')}</TableHead>
               <TableHead>{t('board.client')}</TableHead>
               <TableHead>{t('board.eta')}</TableHead>
@@ -224,16 +266,16 @@ export default function BoardPage() {
             {isLoading && (
               Array.from({ length: 3 }).map((_, i) => (
                 <TableRow key={i}>
-                  <TableCell colSpan={8} className="py-4"><Skeleton className="h-6 w-full" /></TableCell>
+                  <TableCell colSpan={9} className="py-4"><Skeleton className="h-6 w-full" /></TableCell>
                 </TableRow>
               ))
             )}
             {isError && !isLoading && (
-              <TableRow><TableCell colSpan={8}><QueryError onRetry={() => void refetch()} /></TableCell></TableRow>
+              <TableRow><TableCell colSpan={9}><QueryError onRetry={() => void refetch()} /></TableCell></TableRow>
             )}
             {!isLoading && !isError && rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="h-48">
+                <TableCell colSpan={9} className="h-48">
                   <EmptyState icon={<ClipboardList />} title={t('common.noData')} description={t('board.noCalls')} />
                 </TableCell>
               </TableRow>
@@ -242,6 +284,7 @@ export default function BoardPage() {
               const inv = bestInvoice(c.invoices)
               return (
                 <TableRow key={c.id}>
+                  <TableCell className="whitespace-nowrap font-mono text-xs">{c.jo_number}</TableCell>
                   <TableCell className="font-medium">
                     {c.vessel_name}
                     {c.vessel?.flag && <span className="ml-1 text-xs text-muted-foreground">({c.vessel.flag})</span>}
@@ -250,7 +293,7 @@ export default function BoardPage() {
                   <TableCell>{formatDate(c.eta)}</TableCell>
                   <TableCell>{formatDate(c.etd)}</TableCell>
                   <TableCell>{c.superintendent ?? '—'}</TableCell>
-                  <TableCell>{c.pic_internal ?? '—'}</TableCell>
+                  <TableCell>{picNames(c)}</TableCell>
                   <TableCell>
                     {inv
                       ? <Badge variant={invoiceChipVariant[inv.status]}>{t(`invoices.${inv.status}`)}</Badge>
@@ -286,9 +329,12 @@ export default function BoardPage() {
           return (
             <div key={c.id} className="flex flex-col gap-2 rounded-md border p-4 shadow-sm bg-card">
               <div className="flex justify-between items-start">
-                <div className="font-medium text-base">
-                  {c.vessel_name}
-                  {c.vessel?.flag && <span className="ml-1 text-xs text-muted-foreground">({c.vessel.flag})</span>}
+                <div>
+                  <div className="font-mono text-xs text-muted-foreground">{c.jo_number}</div>
+                  <div className="font-medium text-base">
+                    {c.vessel_name}
+                    {c.vessel?.flag && <span className="ml-1 text-xs text-muted-foreground">({c.vessel.flag})</span>}
+                  </div>
                 </div>
                 {inv
                   ? <Badge variant={invoiceChipVariant[inv.status]}>{t(`invoices.${inv.status}`)}</Badge>
@@ -330,6 +376,7 @@ export default function BoardPage() {
             <div className="grid gap-2">
               <Label>{t('board.vessel')} *</Label>
               <Input required disabled={!!editing} value={form.vesselName} onChange={(e) => setForm((f) => ({ ...f, vesselName: e.target.value }))} />
+              <FieldError message={fieldErrors.vesselName} />
             </div>
             <div className="grid gap-2">
               <Label>{t('board.client')}</Label>
@@ -357,6 +404,7 @@ export default function BoardPage() {
             <div className="grid gap-2">
               <Label>{t('board.etd')}</Label>
               <Input type="date" value={form.etd} onChange={(e) => setForm((f) => ({ ...f, etd: e.target.value }))} />
+              <FieldError message={fieldErrors.etd} />
             </div>
             <div className="grid gap-2">
               <Label>{t('board.location')}</Label>
@@ -367,9 +415,58 @@ export default function BoardPage() {
               <Input value={form.superintendent} onChange={(e) => setForm((f) => ({ ...f, superintendent: e.target.value }))} />
             </div>
             <div className="grid gap-2">
-              <Label>{t('board.pic')}</Label>
-              <Input value={form.picInternal} onChange={(e) => setForm((f) => ({ ...f, picInternal: e.target.value }))} />
+              <Label>{t('board.marketingPic')}</Label>
+              <SearchableSelect
+                {...picLookup}
+                aria-label={t('board.marketingPic')}
+                placeholder={t('board.noPic')}
+                clearable
+                value={form.marketingPicId || null}
+                onChange={(v) => setForm((f) => ({ ...f, marketingPicId: v ?? '' }))}
+              />
+              <FieldError message={fieldErrors.marketingPicId} />
             </div>
+            <div className="grid gap-2">
+              <Label>{t('board.opsPic')}</Label>
+              <SearchableSelect
+                {...picLookup}
+                aria-label={t('board.opsPic')}
+                placeholder={t('board.noPic')}
+                clearable
+                value={form.opsPicId || null}
+                onChange={(v) => setForm((f) => ({ ...f, opsPicId: v ?? '' }))}
+              />
+              <FieldError message={fieldErrors.opsPicId} />
+            </div>
+            <div className="grid gap-2">
+              <Label>{t('board.currency')}</Label>
+              <Select
+                value={form.currency}
+                onValueChange={(v) => setForm((f) => ({ ...f, currency: v as Form['currency'] }))}
+                disabled={currencyLocked}
+              >
+                <SelectTrigger aria-label={t('board.currency')}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {!editing && <SelectItem value="auto">{t('board.currencyAuto')}</SelectItem>}
+                  {CURRENCIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              {currencyLocked && <p className="text-xs text-muted-foreground">{t('board.currencyLocked')}</p>}
+              <FieldError message={fieldErrors.currency} />
+            </div>
+            <div className="grid gap-2">
+              <Label>{t('board.ata')}</Label>
+              <Input type="datetime-local" value={form.ata} onChange={(e) => setForm((f) => ({ ...f, ata: e.target.value }))} />
+              <FieldError message={fieldErrors.ata} />
+            </div>
+            <div className="grid gap-2">
+              <Label>{t('board.atd')}</Label>
+              <Input type="datetime-local" value={form.atd} onChange={(e) => setForm((f) => ({ ...f, atd: e.target.value }))} />
+              <FieldError message={fieldErrors.atd} />
+            </div>
+            {editing?.pic_internal && (
+              <p className="text-xs text-muted-foreground sm:col-span-2">{t('board.legacyPic')}: {editing.pic_internal}</p>
+            )}
             <div className="grid gap-2 sm:col-span-2">
               <Label>{t('common.notes')}</Label>
               <Textarea rows={2} value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
@@ -388,9 +485,11 @@ export default function BoardPage() {
       <Dialog open={!!detail} onOpenChange={(o) => !o && setDetail(null)}>
         <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{detail?.vessel_name}</DialogTitle>
+            <DialogTitle>{detail ? `${detail.jo_number} · ${detail.vessel_name}` : ''}</DialogTitle>
             <DialogDescription>
-              {detail?.owner_name ?? '—'} · {t('board.eta')} {formatDate(detail?.eta)} · {detail?.location ?? '—'} · {t('board.pic')} {detail?.pic_internal ?? '—'}
+              {detail?.owner_name ?? '—'} · {t('board.eta')} {formatDate(detail?.eta)} · {detail?.location ?? '—'} · {t('board.pic')} {detail ? picNames(detail) : '—'}
+              <br />
+              {t('board.ata')} {formatDateTime(detail?.ata)} · {t('board.atd')} {formatDateTime(detail?.atd)} · {detail?.currency}
             </DialogDescription>
           </DialogHeader>
 

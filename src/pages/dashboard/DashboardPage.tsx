@@ -25,10 +25,10 @@ export default function DashboardPage() {
   })
 
   const cards = [
-    { label: t('dashboard.enquiries'), icon: Inbox, value: data?.enquiries, to: '/board?status=enquiry' },
-    { label: t('dashboard.ongoing'), icon: Anchor, value: data?.ongoing, to: '/board?status=ongoing' },
-    { label: t('dashboard.departed'), icon: Ship, value: data?.departedThisMonth, to: '/board?status=departed' },
-    { label: t('dashboard.uninvoiced'), icon: FileWarning, value: data?.uninvoiced, to: '/board?status=departed', warn: true },
+    { label: t('dashboard.enquiries'), icon: Inbox, value: data?.enquiries, to: '/job-orders?status=enquiry' },
+    { label: t('dashboard.ongoing'), icon: Anchor, value: data?.ongoing, to: '/job-orders?status=ongoing' },
+    { label: t('dashboard.departed'), icon: Ship, value: data?.departedThisMonth, to: '/job-orders?status=departed' },
+    { label: t('dashboard.uninvoiced'), icon: FileWarning, value: data?.uninvoiced, to: '/job-orders?status=departed', warn: true },
     { label: t('dashboard.unpaid'), icon: ReceiptText, value: data?.unpaidInvoices, to: '/invoices?status=sent', warn: true },
     { label: t('dashboard.draft'), icon: FileClock, value: data?.draftInvoices, to: '/invoices?status=draft' },
   ]

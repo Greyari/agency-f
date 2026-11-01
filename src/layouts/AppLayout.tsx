@@ -24,7 +24,7 @@ import {
 } from 'lucide-react'
 
 const operationsNav = [
-  { to: '/board', icon: Anchor, label: 'nav.board' },
+  { to: '/job-orders', icon: Anchor, label: 'nav.board' },
   { to: '/invoices', icon: ReceiptText, label: 'nav.invoices' },
   { to: '/clients', icon: Building, label: 'nav.clients' },
 ]
