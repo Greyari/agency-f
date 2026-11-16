@@ -20,7 +20,7 @@ import { Separator } from '@/components/ui/separator'
 import ChangePasswordDialog from '@/components/ChangePasswordDialog'
 import {
   LayoutDashboard, Globe, LogOut, ChevronDown, Anchor, Ship,
-  ReceiptText, Building, UserCog, TrendingUp, KeyRound, UserRound, ShieldCheck, ScrollText,
+  ReceiptText, Building, UserCog, TrendingUp, KeyRound, UserRound, ShieldCheck, ScrollText, Tags, Landmark,
 } from 'lucide-react'
 
 const operationsNav = [
@@ -32,6 +32,7 @@ const operationsNav = [
 const referenceNav = [
   { to: '/reference/vessels', icon: Ship, label: 'nav.vessels' },
   { to: '/reference/invoice-line-categories', icon: ReceiptText, label: 'reference.invoiceLineCategories' },
+  { to: '/reference/service-items', icon: Tags, label: 'reference.serviceItems' },
 ]
 
 function AppSidebar() {
@@ -43,6 +44,7 @@ function AppSidebar() {
     { to: '/admin/users', icon: UserCog, label: 'nav.users', capability: 'users.manage' },
     { to: '/admin/roles', icon: ShieldCheck, label: 'nav.roles', capability: 'roles.manage' },
     { to: '/admin/audit', icon: ScrollText, label: 'nav.audit', capability: 'audit.view' },
+    { to: '/settings/billing', icon: Landmark, label: 'nav.billing', capability: 'settings.billing' },
   ].filter((item) => can(user, item.capability))
   const [passwordOpen, setPasswordOpen] = useState(false)
 

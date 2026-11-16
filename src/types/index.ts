@@ -122,54 +122,137 @@ export interface InvoiceLineCategory {
   name: string
 }
 
-export interface InvoiceLineAttachment {
+export type InvoiceType = 'pre_departure' | 'additional'
+export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'void'
+
+/** What an invoice line bills: a portion of a job sheet item, or (no item, negative amount) a discount. */
+export interface InvoiceLine {
   id: string
-  invoice_line_id: string
-  file_path: string
-  file_name: string
-  mime_type: string | null
-  size: number | null
-  created_at?: string
-  updated_at?: string
+  invoice_id: string
+  job_order_item_id: string | null
+  is_discount: boolean
+  description: string
+  qty: string | null
+  unit_price: string | null
+  /** Negative on a discount line. */
+  amount: string
+  category_id: string | null
+  category: { id: string; name: string } | null
+  sort_order: number
 }
 
-export interface InvoiceLine {
-  id?: string
-  description: string
-  category_id?: string | null
-  category?: InvoiceLineCategory
-  cost?: string | number
-  amount: string | number
-  attachments?: InvoiceLineAttachment[]
+/** The bank account as it was printed when the invoice was issued (the issue snapshot, not the live account). */
+export interface BankAccountSnapshot {
+  currency: Currency
+  bank_name: string
+  account_name: string
+  account_number: string
+  swift_code: string | null
+  branch: string | null
+}
+
+export interface InvoiceRevision {
+  id: string
+  display_number: string | null
+  revision: number
+  status: InvoiceStatus
+  void_reason: string | null
+  voided_at: string | null
+  issued_at: string | null
 }
 
 export interface Invoice {
   id: string
   job_order_id: string
-  client_id: string | null
-  invoice_number: string
-  type: 'proforma' | 'final'
+  type: InvoiceType
+  status: InvoiceStatus
+  /** Null until the first issue. */
+  invoice_number: string | null
+  revision: number
+  /** "0001/AST.INV/XI/2026-R1"; null on an unnumbered draft. */
+  display_number: string | null
+  revises_invoice_id: string | null
   currency: Currency
   invoice_date: string | null
-  billed_to: string | null
-  status: 'draft' | 'sent' | 'paid'
+  due_date: string | null
+  bank_account_id: string | null
+  issued_at: string | null
+  issued_by: number | null
+  issuer?: { id: number; name: string } | null
+  paid_at: string | null
+  voided_at: string | null
+  void_reason: string | null
+  notes: string | null
+  /** Two decimals, computed by the API from the lines. */
   total: string
-  notes?: string | null
-  sent_at?: string | null
-  paid_at?: string | null
+  billed_to: string | null
+  job_order?: { id: string; jo_number: string; vessel_name: string; owner_id: string | null; owner_name: string | null; currency: Currency; status: JobOrder['status'] }
+  /** On show, store and update; not on list rows. */
   lines?: InvoiceLine[]
-  job_order?: { id: string; jo_number: string; vessel_name: string; owner_name?: string | null }
-  client?: { id: string; name: string } | null
+  /** Show only: what was printed at issue. */
+  bank_account?: BankAccountSnapshot | null
+  /** Show only: every version of this number, in order. */
+  revisions?: InvoiceRevision[]
+  created_by: string | null
+  created_at: string
 }
 
-export interface InvoiceSummary {
+/** One row of GET /invoices/{id}/activities. */
+export interface InvoiceActivity {
+  id: number
+  event: string | null
+  description: string
+  created_at: string
+  causer: { name: string } | null
+  changes: AuditChange[]
+}
+
+export interface BankAccount {
   id: string
-  invoice_number: string
-  type: 'proforma' | 'final'
   currency: Currency
-  status: 'draft' | 'sent' | 'paid'
-  total: string
-  lines_count: number
+  bank_name: string
+  account_name: string
+  account_number: string
+  swift_code: string | null
+  branch: string | null
+  is_default: boolean
+  is_active: boolean
+  /** Invoices that name this account; one that is used can only be deactivated. */
+  invoices_count: number
+}
+
+/** The company printed on every invoice. Nulls when unset. */
+export interface CompanyProfile {
+  name: string | null
+  address: string | null
+  npwp: string | null
+  phone: string | null
+  email: string | null
+}
+
+export type BillingStatus = 'not_billed' | 'partial' | 'full' | 'paid'
+
+/** GET /job-orders/{id}/billing-summary. Money is always a two-decimal string; cost and profit need `costs.view`. */
+export interface BillingSummary {
+  job_order_id: string
+  currency: Currency
+  billing_status: BillingStatus
+  awaiting_count: number
+  totals: { billing: string; billed: string; unbilled: string; discounts: string; revenue: string; paid: string; cost?: string; profit?: string }
+  categories: { category_id: string | null; name: string; is_discount: boolean; billing: string; revenue: string; unbilled: string; cost?: string; profit?: string }[]
+  items: {
+    id: string
+    description: string
+    category: { id: string; name: string } | null
+    qty: string
+    unit_price: string | null
+    billing_amount: string | null
+    /** Includes drafts. */
+    billed: string
+    unbilled: string
+    pricing_status: PricingStatus
+  }[]
+  invoices: { id: string; display_number: string | null; type: InvoiceType; status: InvoiceStatus; revision: number; invoice_date: string | null; total: string }[]
 }
 
 export interface JobOrder {
@@ -194,7 +277,109 @@ export interface JobOrder {
   notes: string | null
   vessel?: { id: string; name: string; flag: string | null; grt: string | null }
   follow_ups?: FollowUp[]
-  invoices?: InvoiceSummary[]
+  /** Job sheet items on it. Any item fixes the currency. */
+  items_count?: number
+  /** Invoices of every status on it, void versions included. An invoice also fixes the currency. */
+  invoices_count?: number
+  /** Not on `compact=1` rows. */
+  billing_status?: BillingStatus
+}
+
+export type ServicePricingType = 'fixed_unit' | 'cost_plus_percent' | 'ad_hoc'
+
+/** One entry of the service catalog. Decimals arrive as strings. */
+export interface ServiceItem {
+  id: string
+  category_id: string
+  category: { id: string; name: string } | null
+  code: string
+  name: string
+  pricing_type: ServicePricingType
+  unit: string | null
+  /** Absent (not null) when the caller lacks `costs.view`. */
+  default_fee_pct?: string | null
+  is_active: boolean
+  prices_count: number
+}
+
+/** A dated price of a catalog item: one client's, or the general price when `client` is null. */
+export interface ServiceItemPrice {
+  id: string
+  service_item_id: string
+  client_id: string | null
+  client: { id: string; name: string } | null
+  currency: Currency
+  /** fixed_unit items only. */
+  unit_price: string | null
+  /** cost_plus_percent items only, and absent without `costs.view`. null = the item's default fee applies. */
+  fee_pct?: string | null
+  valid_from: string
+  valid_to: string | null
+  notes: string | null
+}
+
+export type JobOrderItemSource = 'contract' | 'by_request'
+
+/** Where an item's price came from when it was added: the client's own price, the general price, or typed by a person. */
+export type PriceSource = 'client_price' | 'general_price' | 'manual'
+
+/** How far an item is from being billable: waiting for Finance's cost, waiting for any price, or ready. */
+export type PricingStatus = 'awaiting_cost' | 'awaiting_price' | 'ready'
+
+export interface JobOrderItemAttachment {
+  id: string
+  file_name: string
+  size: number | null
+  created_at: string
+  /** On the items list and the item save answers; false = the API would refuse to open it for this caller. */
+  can_download?: boolean
+}
+
+/**
+ * One line of a job order's job sheet. Decimals arrive as strings. `cost` and `fee_pct` are absent (not null) for a
+ * caller without `costs.view`; `unit_price` and `billing_amount` stay null until someone can say what they are.
+ */
+export interface JobOrderItem {
+  id: string
+  job_order_id: string
+  service_item_id: string | null
+  category_id: string
+  category: { id: string; name: string } | null
+  service_item: { id: string; code: string; name: string; pricing_type: ServicePricingType; unit: string | null } | null
+  description: string
+  source: JobOrderItemSource
+  service_date: string
+  qty: string
+  unit_price: string | null
+  cost?: string | null
+  fee_pct?: string | null
+  billing_amount: string | null
+  /** True while `billing_amount` is a typed amount that no other change recomputes. */
+  billing_overridden: boolean
+  price_source: PriceSource
+  price_override_reason: string | null
+  pricing_status: PricingStatus
+  requested_by_name: string | null
+  attachments: JobOrderItemAttachment[]
+}
+
+export interface JobSheetMeta {
+  billing_total: string
+  awaiting_count: number
+  /** Only with `costs.view`. */
+  cost_total?: string
+}
+
+/** What the catalog would charge for an item on a date, for the job order's client and currency. */
+export interface PriceQuote {
+  pricing_type: ServicePricingType
+  unit: string | null
+  currency: Currency
+  service_date: string
+  source: PriceSource
+  unit_price: string | null
+  /** Absent without `costs.view`. */
+  fee_pct?: string | null
 }
 
 export interface ReferenceRow {

@@ -45,10 +45,13 @@ export const useAuthStore = create<AuthState>()(
  */
 const DEFAULTS: Record<string, string[]> = {
   'clients.manage': ['Admin', 'Ops'], 'clients.delete': ['Admin'],
-  'joborders.manage': ['Admin', 'Ops'], 'joborders.delete': ['Admin'], 'requests.create': ['Admin', 'Ops', 'PR'],
+  'joborders.manage': ['Admin', 'Ops'], 'joborders.delete': ['Admin'],
+  'jobitems.create': ['Admin', 'Ops', 'PR'], 'jobitems.price': ['Admin', 'Finance'],
   'vessels.create': ['Admin', 'Ops'], 'vessels.manage': ['Admin'],
   'invoices.manage': ['Admin', 'Finance'], 'invoices.delete': ['Admin'], 'attachments.manage': ['Admin', 'Ops', 'Finance', 'PR'],
+  'invoices.issue': ['Admin', 'Finance'], 'invoices.revise': ['Admin', 'Finance'], 'settings.billing': ['Admin'],
   'reports.view': ['Admin', 'Finance'], 'categories.manage': ['Admin'],
+  'catalog.manage': ['Admin', 'Finance'], 'costs.view': ['Admin', 'Finance'],
   'users.manage': ['Admin'], 'audit.view': ['Admin'], 'roles.manage': ['Admin'],
 }
 
@@ -74,9 +77,4 @@ export function useCanWriteOps(): boolean {
 /** Finance team (or Admin) may write invoices. */
 export function useCanWriteFinance(): boolean {
   return useCan('invoices.manage')
-}
-
-/** PR team (or Admin/Ops) may write requests on board. */
-export function useCanWritePR(): boolean {
-  return useCan('requests.create')
 }

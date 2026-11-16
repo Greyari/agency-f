@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './support/test'
 import type { SeedRole } from './support/session'
+import { apiAs } from './support/api'
 
 /**
  * Page sweep: every route, for the roles allowed to open it, at desktop and tablet width.
@@ -12,18 +13,33 @@ const ROUTES: { path: string; roles: SeedRole[] }[] = [
   { path: '/dashboard/executive', roles: ['Admin', 'Finance'] },
   { path: '/job-orders?status=enquiry', roles: ['Admin', 'Ops', 'Finance', 'PR'] },
   { path: '/job-orders?status=ongoing', roles: ['Admin', 'Ops', 'Finance', 'PR'] },
+  // `:first` = the first job order the board lists (the fixture's ids are generated, so the path cannot be written down).
+  { path: '/job-orders/:first', roles: ['Admin', 'Ops', 'Finance', 'PR'] },
   { path: '/invoices', roles: ['Admin', 'Ops', 'Finance', 'PR'] },
   { path: '/clients', roles: ['Admin', 'Ops', 'Finance', 'PR'] },
   { path: '/reference/vessels', roles: ['Admin', 'Ops'] },
   { path: '/reference/invoice-line-categories', roles: ['Admin', 'Finance'] },
+  { path: '/reference/service-items', roles: ['Admin', 'Ops', 'Finance', 'PR'] },
   { path: '/reports/revenue', roles: ['Admin', 'Finance'] },
   { path: '/admin/users', roles: ['Admin'] },
+  { path: '/settings/billing', roles: ['Admin'] },
 ]
 
 const VIEWPORTS = [
   { name: 'desktop', width: 1280, height: 800 },
   { name: 'tablet', width: 820, height: 1180 },
 ]
+
+/** Swaps `:first` for the id of the first job order the API lists, as seen by `role`. */
+async function resolve(path: string, role: SeedRole): Promise<string> {
+  if (!path.includes(':first')) return path
+  const api = await apiAs(role)
+  const res = await api.get('/api/v1/job-orders', { params: { status: 'enquiry,ongoing,departed', compact: 1, perPage: 1 } })
+  const first = ((await res.json()) as { data: { id: string }[] }).data[0]
+  await api.dispose()
+  expect(first, 'the fixture has at least one job order').toBeTruthy()
+  return path.replace(':first', first.id)
+}
 
 interface Findings {
   console: string[]
@@ -55,7 +71,7 @@ for (const viewport of VIEWPORTS) {
           await page.setViewportSize({ width: viewport.width, height: viewport.height })
           const { findings, stop } = watch(page)
           try {
-            await page.goto(route.path)
+            await page.goto(await resolve(route.path, role))
             await page.waitForLoadState('networkidle')
             await expect(page.locator('main h1, main h2').first()).toBeVisible()
 

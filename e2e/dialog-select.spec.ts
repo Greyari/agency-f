@@ -14,9 +14,9 @@ import { test, expect, type Page } from './support/test'
  * Locators avoid ARIA roles for the dialog/title because Radix marks everything outside an open list aria-hidden.
  */
 
-async function openInvoiceDialog(page: Page) {
-  await page.goto('/invoices')
-  await page.getByRole('button', { name: 'New invoice' }).click()
+async function openJobOrderDialog(page: Page) {
+  await page.goto('/job-orders?status=enquiry')
+  await page.getByRole('button', { name: 'New job order' }).click()
   const dialog = page.locator('[data-slot="dialog-content"]')
   await expect(dialog).toHaveAttribute('data-state', 'open')
   return dialog
@@ -30,17 +30,18 @@ async function center(locator: ReturnType<Page['locator']>) {
 
 type Dialog = ReturnType<Page['locator']>
 
-// In the invoice form: combobox #0 = Job order (searchable), #1 = Type (plain Radix Select).
+// In the "New job order" form the comboboxes are, in order: Client (searchable), Marketing PIC (searchable),
+// Ops PIC (searchable), Currency (plain Radix Select).
 const kinds: Record<string, (dialog: Dialog) => ReturnType<Page['locator']>> = {
   'searchable list': (dialog) => dialog.locator('[role="combobox"]').nth(0),
-  'plain select': (dialog) => dialog.locator('[role="combobox"]').nth(1),
+  'plain select': (dialog) => dialog.locator('[role="combobox"]').nth(3),
 }
 
 for (const [kind, trigger] of Object.entries(kinds)) {
   test.describe(`${kind} inside a modal`, () => {
     test('choosing an option keeps the modal open and applies the value', async ({ as }) => {
       const page = await as('Admin')
-      const dialog = await openInvoiceDialog(page)
+      const dialog = await openJobOrderDialog(page)
       await trigger(dialog).click()
       const options = page.locator('[role="option"]')
       await expect(options.first()).toBeVisible()
@@ -56,7 +57,7 @@ for (const [kind, trigger] of Object.entries(kinds)) {
 
     test('clicking inside the modal while a list is open closes only the list', async ({ as }) => {
       const page = await as('Admin')
-      const dialog = await openInvoiceDialog(page)
+      const dialog = await openJobOrderDialog(page)
       await trigger(dialog).click()
       await expect(page.locator('[role="listbox"]')).toBeVisible()
 
@@ -69,7 +70,7 @@ for (const [kind, trigger] of Object.entries(kinds)) {
 
     test('clicking the backdrop while a list is open closes only the list', async ({ as }) => {
       const page = await as('Admin')
-      const dialog = await openInvoiceDialog(page)
+      const dialog = await openJobOrderDialog(page)
       await trigger(dialog).click()
       await expect(page.locator('[role="listbox"]')).toBeVisible()
 
@@ -84,7 +85,7 @@ for (const [kind, trigger] of Object.entries(kinds)) {
 
     test('Escape closes the list first and the modal second', async ({ as }) => {
       const page = await as('Admin')
-      const dialog = await openInvoiceDialog(page)
+      const dialog = await openJobOrderDialog(page)
       await trigger(dialog).click()
       await expect(page.locator('[role="listbox"]')).toBeVisible()
 
@@ -98,7 +99,7 @@ for (const [kind, trigger] of Object.entries(kinds)) {
 
     test('scrolling the list does not close anything', async ({ as }) => {
       const page = await as('Admin')
-      const dialog = await openInvoiceDialog(page)
+      const dialog = await openJobOrderDialog(page)
       await trigger(dialog).click()
       const listbox = page.locator('[role="listbox"]')
       await expect(listbox).toBeVisible()
@@ -112,7 +113,7 @@ for (const [kind, trigger] of Object.entries(kinds)) {
 
     test('@touch tapping an option does not click through to the modal', async ({ as }) => {
       const page = await as('Admin')
-      const dialog = await openInvoiceDialog(page)
+      const dialog = await openJobOrderDialog(page)
       await trigger(dialog).tap()
       const options = page.locator('[role="option"]')
       await expect(options.first()).toBeVisible()

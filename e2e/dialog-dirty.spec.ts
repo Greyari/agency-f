@@ -8,18 +8,19 @@ import { test, expect, type Page } from './support/test'
 
 const content = (page: Page) => page.locator('[data-slot="dialog-content"]')
 
-async function openInvoiceDialog(page: Page) {
-  await page.goto('/invoices')
-  await page.getByRole('button', { name: 'New invoice' }).click()
+// The bench is the "New job order" form: a plain first field (the vessel) and a searchable list (the client) in a modal.
+async function openJobOrderDialog(page: Page) {
+  await page.goto('/job-orders?status=enquiry')
+  await page.getByRole('button', { name: 'New job order' }).click()
   await expect(content(page)).toHaveAttribute('data-state', 'open')
 }
 
-const invoiceNumber = (page: Page) => content(page).locator('input').first()
+const vesselName = (page: Page) => content(page).locator('input').first()
 
 test.describe('Unsaved-changes confirmation', () => {
   test('a pristine form closes on backdrop click without asking', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
+    await openJobOrderDialog(page)
     await page.mouse.click(8, 8)
     await expect(content(page)).toBeHidden()
     await expect(page.getByRole('alertdialog')).toHaveCount(0)
@@ -27,8 +28,8 @@ test.describe('Unsaved-changes confirmation', () => {
 
   test('an edited form asks before closing; keep editing preserves the input', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
-    await invoiceNumber(page).fill('E2E-DIRTY-1')
+    await openJobOrderDialog(page)
+    await vesselName(page).fill('E2E-DIRTY-1')
 
     await page.keyboard.press('Escape')
     const confirm = page.getByRole('alertdialog')
@@ -38,13 +39,13 @@ test.describe('Unsaved-changes confirmation', () => {
     await confirm.getByRole('button', { name: 'Keep editing' }).click()
     await expect(confirm).toBeHidden()
     await expect(content(page)).toHaveAttribute('data-state', 'open')
-    await expect(invoiceNumber(page)).toHaveValue('E2E-DIRTY-1')
+    await expect(vesselName(page)).toHaveValue('E2E-DIRTY-1')
   })
 
   test('backdrop click on an edited form asks, and Discard closes it', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
-    await invoiceNumber(page).fill('E2E-DIRTY-2')
+    await openJobOrderDialog(page)
+    await vesselName(page).fill('E2E-DIRTY-2')
 
     await page.mouse.click(8, 8)
     const confirm = page.getByRole('alertdialog')
@@ -54,17 +55,17 @@ test.describe('Unsaved-changes confirmation', () => {
     await expect(confirm).toBeHidden()
 
     // Re-opening starts from a clean slate and is not dirty again.
-    await page.getByRole('button', { name: 'New invoice' }).click()
+    await page.getByRole('button', { name: 'New job order' }).click()
     await expect(content(page)).toHaveAttribute('data-state', 'open')
-    await expect(invoiceNumber(page)).toHaveValue('')
+    await expect(vesselName(page)).toHaveValue('')
     await page.keyboard.press('Escape')
     await expect(content(page)).toBeHidden()
   })
 
   test('the Cancel button discards without asking', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
-    await invoiceNumber(page).fill('E2E-DIRTY-3')
+    await openJobOrderDialog(page)
+    await vesselName(page).fill('E2E-DIRTY-3')
     await content(page).getByRole('button', { name: 'Cancel' }).click()
     await expect(content(page)).toBeHidden()
     await expect(page.getByRole('alertdialog')).toHaveCount(0)
@@ -72,8 +73,8 @@ test.describe('Unsaved-changes confirmation', () => {
 
   test('with a Select open, Escape closes the list; the next Escape asks about the edit', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
-    await invoiceNumber(page).fill('E2E-DIRTY-4')
+    await openJobOrderDialog(page)
+    await vesselName(page).fill('E2E-DIRTY-4')
     await content(page).locator('[role="combobox"]').first().click()
     await expect(page.locator('[role="listbox"]')).toBeVisible()
 

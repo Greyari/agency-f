@@ -1,6 +1,6 @@
 import { api } from '@/api/client'
 import { formatDate } from '@/lib/format'
-import type { Client, InvoiceLineCategory, Paginated, JobOrder } from '@/types'
+import type { Client, InvoiceLineCategory, Paginated, JobOrder, ServiceItem } from '@/types'
 import type { OptionsPage, SelectOption } from '@/components/ui/searchable-select'
 
 /**
@@ -59,13 +59,13 @@ export const picLookup = {
   },
 }
 
-/** Job orders an invoice can be raised against: on the water (ongoing) or already gone (departed). */
+/** Job orders an invoice can be raised against: any but a lost one (the API refuses to invoice a lost job order). */
 export function invoicableJobOrderLookup() {
   return {
     queryKey: ['lookup', 'job-orders', 'invoicable'] as const,
     loadOptions: async ({ search, page }: { search: string; page: number }): Promise<OptionsPage> => {
       const { data } = await api.get<Paginated<JobOrder>>('/job-orders', {
-        params: { status: 'ongoing,departed', compact: 1, perPage: PAGE_SIZE, page, search: search || undefined },
+        params: { status: 'enquiry,ongoing,departed', compact: 1, perPage: PAGE_SIZE, page, search: search || undefined },
       })
       return { options: data.data.map(jobOrderToOption), hasMore: hasMore(data) }
     },
@@ -77,3 +77,36 @@ export function invoicableJobOrderLookup() {
 }
 
 export const categoryToOption = (c: InvoiceLineCategory): SelectOption => ({ value: c.id, label: c.name })
+
+export const serviceItemToOption = (s: ServiceItem): SelectOption => ({
+  value: s.id,
+  label: `${s.code} · ${s.name}`,
+  description: s.category?.name,
+})
+
+/** Catalog items the lookup has handed out, by id: a picked option only carries its label, and the form needs the rest. */
+const serviceItemsSeen = new Map<string, ServiceItem>()
+
+/** The full catalog row of an option the lookup has loaded (undefined before it has). */
+export const seenServiceItem = (id: string | null | undefined) => (id ? serviceItemsSeen.get(id) : undefined)
+
+const remember = (items: ServiceItem[]) => items.forEach((item) => serviceItemsSeen.set(item.id, item))
+
+/** Active catalog items for the job sheet's add dialog. */
+export function serviceItemLookup() {
+  return {
+    queryKey: ['lookup', 'service-items', 'active'] as const,
+    loadOptions: async ({ search, page }: { search: string; page: number }): Promise<OptionsPage> => {
+      const { data } = await api.get<Paginated<ServiceItem>>('/service-items', {
+        params: { activeOnly: 1, perPage: PAGE_SIZE, page, search: search || undefined },
+      })
+      remember(data.data)
+      return { options: data.data.map(serviceItemToOption), hasMore: hasMore(data) }
+    },
+    loadSelected: async (id: string): Promise<SelectOption | null> => {
+      const { data } = await api.get<Paginated<ServiceItem>>('/service-items', { params: { ids: [id], perPage: 1 } })
+      remember(data.data)
+      return data.data[0] ? serviceItemToOption(data.data[0]) : null
+    },
+  }
+}

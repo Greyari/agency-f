@@ -53,3 +53,57 @@ export function formatMoney(currency: string, amount: string | number): string {
     : '0'
   return `${currency} ${formatted}`
 }
+
+/**
+ * One decimal string, formatted the way the browser's locale writes numbers: both the group and the decimal separator
+ * come from Intl ("1,234.50" in en-US, "1.234,50" in id-ID), so the money of one screen never mixes two conventions.
+ * Intl reads a decimal STRING exactly (no float in between), so a 15-digit amount shows what is stored. Anything that is
+ * not a plain decimal comes back unchanged. Every amount, quantity and percentage of the invoice and job sheet screens
+ * goes through here.
+ */
+function formatDecimal(value: string, minFraction: number, maxFraction: number): string {
+  const text = value.trim()
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return value
+  return decimalFormatter(minFraction, maxFraction).format(text as `${number}`)
+}
+
+/** One formatter per precision: a table of a few hundred cells would otherwise build a few hundred of them. */
+const decimalFormatters = new Map<string, Intl.NumberFormat>()
+function decimalFormatter(minFraction: number, maxFraction: number): Intl.NumberFormat {
+  const key = `${minFraction}:${maxFraction}`
+  let formatter = decimalFormatters.get(key)
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(undefined, { minimumFractionDigits: minFraction, maximumFractionDigits: maxFraction })
+    decimalFormatters.set(key, formatter)
+  }
+  return formatter
+}
+
+/**
+ * A stored money amount with its two places, in every currency. `formatMoney` rounds IDR to whole units, which would
+ * hide the cents the database keeps; the job sheet and the invoices show what is stored.
+ */
+export function formatAmount(value?: string | number | null, placeholder = '—'): string {
+  if (value === null || value === undefined || value === '') return placeholder
+  return formatDecimal(String(value), 2, 2)
+}
+
+/** `formatAmount` with the currency in front: "USD 1,234.50", "IDR 14,000,000.00". */
+export function formatCurrencyAmount(currency: string, value?: string | number | null, placeholder = '—'): string {
+  const text = formatAmount(value, placeholder)
+  return text === placeholder ? placeholder : `${currency} ${text}`
+}
+
+/** A quantity or percentage without trailing zeros: "1.000" -> "1", "2.500" -> "2.5". */
+export function formatQty(value?: string | number | null, placeholder = '—'): string {
+  if (value === null || value === undefined || value === '') return placeholder
+  return formatDecimal(String(value), 0, 3)
+}
+
+/** File size as people read it: "812 B", "14.2 KB", "3.1 MB". */
+export function formatFileSize(bytes?: number | null, placeholder = '—'): string {
+  if (bytes === null || bytes === undefined) return placeholder
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}

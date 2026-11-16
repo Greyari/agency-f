@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '@/api/client'
 import { formatMoney } from '@/lib/format'
+import { useCan } from '@/store/auth'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -26,14 +27,18 @@ interface ClientRow {
 }
 interface ProfitRow {
   category: string
+  /** The flag, not the name, marks the discount row: a real category could be called Discount. */
+  is_discount: boolean
   currency: string
   total_amount: string
-  total_cost: string
-  profit: string
+  /** Both absent (not null) without costs.view. */
+  total_cost?: string
+  profit?: string
 }
 
 export default function RevenuePage() {
   const { t } = useTranslation()
+  const canSeeCost = useCan('costs.view')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
 
@@ -129,22 +134,21 @@ export default function RevenuePage() {
                 <TableHead>{t('reports.category')}</TableHead>
                 <TableHead>{t('reports.currency')}</TableHead>
                 <TableHead className="text-right">{t('reports.totalAmount')}</TableHead>
-                <TableHead className="text-right">{t('reports.totalCost')}</TableHead>
-                <TableHead className="text-right">{t('reports.profit')}</TableHead>
+                {canSeeCost && <TableHead className="text-right">{t('reports.totalCost')}</TableHead>}
+                {canSeeCost && <TableHead className="text-right">{t('reports.profit')}</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {byCategory.length === 0 && (
-                <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">{t('common.noData')}</TableCell></TableRow>
+                <TableRow><TableCell colSpan={canSeeCost ? 5 : 3} className="py-8 text-center text-muted-foreground">{t('common.noData')}</TableCell></TableRow>
               )}
               {byCategory.map((r, i) => (
-                <TableRow key={`${r.category}-${r.currency}-${i}`}>
-                  {/* The API labels lines without a category 'Uncategorized'. */}
-                  <TableCell className="font-medium">{r.category === 'Uncategorized' ? t('reports.uncategorized') : r.category}</TableCell>
+                <TableRow key={`${r.is_discount ? 'discount' : r.category}-${r.currency}-${i}`} data-testid="profit-row">
+                  <TableCell className="font-medium">{r.is_discount ? t('reports.discount') : r.category}</TableCell>
                   <TableCell>{r.currency}</TableCell>
                   <TableCell className="text-right">{formatMoney(r.currency, r.total_amount)}</TableCell>
-                  <TableCell className="text-right text-destructive">{formatMoney(r.currency, r.total_cost)}</TableCell>
-                  <TableCell className="text-right text-success font-semibold">{formatMoney(r.currency, r.profit)}</TableCell>
+                  {canSeeCost && <TableCell className="text-right text-destructive">{r.total_cost === undefined ? '—' : formatMoney(r.currency, r.total_cost)}</TableCell>}
+                  {canSeeCost && <TableCell className="text-right text-success font-semibold">{r.profit === undefined ? '—' : formatMoney(r.currency, r.profit)}</TableCell>}
                 </TableRow>
               ))}
             </TableBody>

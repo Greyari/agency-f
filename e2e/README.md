@@ -30,6 +30,8 @@ php -S 127.0.0.1:8005 -t public                          # enable opcache in php
 
 `storage/e2e.sqlite` is untracked (`storage/` is ignored). Delete it to start over, and always start from a fresh file when you move to a build that has B3: its migration renames port_calls to job_orders.
 
+B6 (invoices rebuilt on the job sheet) needs a fresh file too: its migration refuses a SQLite file that already holds invoices. Start the API with `php -c <php.ini with pdo_sqlite> -S 127.0.0.1:8005 -t public`, and stop both servers and delete `storage/e2e.sqlite` when you are done.
+
 ## 2. Start the SPA (this repo)
 
 ```bash
@@ -46,6 +48,10 @@ E2E_PASSWORD=... npx playwright test e2e/dialog-select.spec.ts    # one file
 `E2E_PASSWORD` must equal the `SEED_USER_PASSWORD` used to seed. `E2E_BASE_URL` overrides `http://127.0.0.1:5177`.
 
 ## Notes
+
+- `invoice-journey.spec.ts` is two serial journeys plus the list: run the whole file, because each step uses what the one before it made (a single test picked with `-g` starts without that state). It sets the company profile and a default USD bank account itself, through the API, as Admin.
+- `format-locale.spec.ts` opens its own `id-ID` browser context (the interface stays English) to prove amounts read `1.234,50` there; every other spec runs in en-US.
+- `support/job-sheet.ts` holds what the job sheet and invoice specs share: creating a job order, adding items through the API, and driving the item dialogs.
 
 - `global-setup.ts` signs each seeded role in once and saves `e2e/.auth/<Role>.json` (git-ignored).
 - `support/test.ts` provides `as('Admin')`: one signed-in page per role per worker. Creating a Chromium page can take

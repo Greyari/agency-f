@@ -10,19 +10,19 @@ const content = (page: Page) => page.locator('[data-slot="dialog-content"]')
 const options = (page: Page) => page.locator('[role="option"]')
 const searchBox = (page: Page) => page.locator('[data-slot="command-input"]')
 
-async function openInvoiceDialog(page: Page) {
-  await page.goto('/invoices')
-  await page.getByRole('button', { name: 'New invoice' }).click()
+async function openJobOrderDialog(page: Page) {
+  await page.goto('/job-orders?status=enquiry')
+  await page.getByRole('button', { name: 'New job order' }).click()
   await expect(content(page)).toHaveAttribute('data-state', 'open')
 }
 
-// Type/Currency stay plain Selects (static and short); Client is the 1,500-row list.
-const client =(page: Page) => content(page).getByRole('combobox', { name: 'Client' })
+// Currency stays a plain Select (static and short); Client is the big server-side list.
+const client = (page: Page) => content(page).getByRole('combobox', { name: 'Client' })
 
 test.describe('SearchableSelect (server-side)', () => {
   test('opens with one page of results, not the whole table', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
+    await openJobOrderDialog(page)
     await client(page).click()
     await expect(options(page).first()).toBeVisible()
     expect(await options(page).count()).toBe(20)
@@ -30,7 +30,7 @@ test.describe('SearchableSelect (server-side)', () => {
 
   test('typing searches on the server and narrows the list', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
+    await openJobOrderDialog(page)
     await client(page).click()
     await expect(options(page).first()).toBeVisible()
 
@@ -44,7 +44,7 @@ test.describe('SearchableSelect (server-side)', () => {
 
   test('scrolling to the bottom loads the next page', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
+    await openJobOrderDialog(page)
     await client(page).click()
     await expect(options(page)).toHaveCount(20)
 
@@ -54,7 +54,7 @@ test.describe('SearchableSelect (server-side)', () => {
 
   test('shows an empty state for a search with no match', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
+    await openJobOrderDialog(page)
     await client(page).click()
     await searchBox(page).fill('zzzz-no-such-client')
     await expect(page.getByText('No results.')).toBeVisible()
@@ -63,7 +63,7 @@ test.describe('SearchableSelect (server-side)', () => {
 
   test('shows a loading state while the request is in flight', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
+    await openJobOrderDialog(page)
     await page.route('**/api/v1/clients?**', async (route) => {
       await new Promise((r) => setTimeout(r, 1500))
       await route.continue()
@@ -76,7 +76,7 @@ test.describe('SearchableSelect (server-side)', () => {
 
   test('shows an error with a working Retry', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
+    await openJobOrderDialog(page)
     await page.route('**/api/v1/clients?**', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }))
     await client(page).click()
     await expect(page.getByRole('alert')).toContainText('Could not load the list.')
@@ -88,7 +88,7 @@ test.describe('SearchableSelect (server-side)', () => {
 
   test('picking applies the value, remembers it, and can be cleared', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
+    await openJobOrderDialog(page)
     await client(page).click()
     await searchBox(page).fill('nusantara')
     await expect(options(page).first()).toContainText(/nusantara/i)
@@ -110,17 +110,6 @@ test.describe('SearchableSelect (server-side)', () => {
     await expect(client(page)).not.toContainText(label)
   })
 
-  test('picking a client fills "Billed to" when it is empty', async ({ as }) => {
-    const page = await as('Admin')
-    await openInvoiceDialog(page)
-    await client(page).click()
-    await searchBox(page).fill('nusantara')
-    const label = (await options(page).first().locator('span.truncate').first().innerText()).trim()
-    await options(page).first().click()
-    // The <Label> is not wired to its input, so find the field through the label text.
-    await expect(content(page).getByText('Billed to', { exact: true }).locator('..').locator('input')).toHaveValue(label)
-  })
-
   test('the saved value of an edited record is labelled even when it is not on page 1', async ({ as }) => {
     const page = await as('Admin')
     await page.goto('/job-orders?status=ongoing')
@@ -140,8 +129,12 @@ test.describe('SearchableSelect (server-side)', () => {
 
 test.describe('SearchableSelect (in memory) and keyboard', () => {
   test('category list filters as you type', async ({ as }) => {
+    // The one in-memory SearchableSelect left in a modal is the Category of the job sheet's "Add item" form.
     const page = await as('Admin')
-    await openInvoiceDialog(page)
+    await page.goto('/job-orders?status=ongoing')
+    await page.locator('tbody tr').first().getByRole('link').first().click()
+    await page.getByRole('button', { name: 'Add item' }).click()
+    await expect(content(page)).toHaveAttribute('data-state', 'open')
     const category = content(page).getByRole('combobox', { name: 'Category' })
     await category.click()
     await expect(options(page).first()).toBeVisible()
@@ -155,7 +148,7 @@ test.describe('SearchableSelect (in memory) and keyboard', () => {
 
   test('keyboard: arrows move, Home/End jump, Enter picks, Escape closes only the list', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
+    await openJobOrderDialog(page)
     await client(page).focus()
     await page.keyboard.press('Enter') // opens the list; focus lands in the search box
     await expect(options(page).first()).toBeVisible()
@@ -185,7 +178,7 @@ test.describe('SearchableSelect (in memory) and keyboard', () => {
 
   test('a click outside the list but inside the modal closes only the list', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
+    await openJobOrderDialog(page)
     await client(page).click()
     await expect(options(page).first()).toBeVisible()
     const title = await content(page).locator('[data-slot="dialog-title"]').boundingBox()
@@ -196,7 +189,7 @@ test.describe('SearchableSelect (in memory) and keyboard', () => {
 
   test('the list stays inside the viewport and scrolls with the wheel inside a modal', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
+    await openJobOrderDialog(page)
     await client(page).click()
     await expect(options(page)).toHaveCount(20)
 
@@ -213,7 +206,7 @@ test.describe('SearchableSelect (in memory) and keyboard', () => {
 
   test('the combobox exposes ARIA state', async ({ as }) => {
     const page = await as('Admin')
-    await openInvoiceDialog(page)
+    await openJobOrderDialog(page)
     await expect(client(page)).toHaveAttribute('aria-haspopup', 'listbox')
     await expect(client(page)).toHaveAttribute('aria-expanded', 'false')
     await client(page).click()

@@ -1,16 +1,18 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { CURRENCIES, type Currency } from '@/lib/currency'
 import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
 import { formatDate, formatDateTime, toDateTimeLocal } from '@/lib/format'
-import { categoryToOption, clientLookup, picLookup } from '@/lib/lookups'
+import { picNames } from '@/lib/jobOrders'
+import { clientLookup, picLookup } from '@/lib/lookups'
 import { useDirty } from '@/hooks/use-dirty'
 import { useCan } from '@/store/auth'
-import type { InvoiceSummary, Paginated, JobOrder, InvoiceLineCategory } from '@/types'
+import type { Paginated, JobOrder } from '@/types'
+import BillingStatusBadge from '@/components/BillingStatusBadge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -35,7 +37,7 @@ import { QueryError } from '@/components/ui/query-error'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
-import { Plus, Eye, Anchor, Ship as ShipIcon, XCircle, MessageSquarePlus, ReceiptText, FilePlus, ClipboardList, Pencil, Trash2 } from 'lucide-react'
+import { Plus, Eye, Anchor, Ship as ShipIcon, XCircle, MessageSquarePlus, ReceiptText, ClipboardList, ListChecks, Pencil, Trash2 } from 'lucide-react'
 
 // Module-level so the option source keeps one identity across renders.
 const activeClientLookup = clientLookup(true)
@@ -64,27 +66,6 @@ const toPayload = (f: Form) => ({
   ...(f.currency === 'auto' ? {} : { currency: f.currency }),
 })
 
-/** Who is on it: the two PIC accounts, else the free-text PIC of a job order created before B3. */
-const picNames = (c: JobOrder) => [c.marketing_pic?.name, c.ops_pic?.name].filter(Boolean).join(' · ') || c.pic_internal || '—'
-
-/** Same rule as the API (JobOrder::hasBillableInvoices): the currency is fixed once Finance has real work on it. */
-const hasBillableInvoice = (c: JobOrder) => (c.invoices ?? []).some((i) => i.status !== 'draft' || i.lines_count > 0)
-
-const invoiceChipVariant: Record<string, 'outline' | 'secondary' | 'default'> = {
-  draft: 'outline', sent: 'default', paid: 'secondary',
-}
-
-/**
- * The most advanced invoice on a call drives the row chip. Every call is born with an
- * empty master draft, so a draft only counts once it has a line.
- */
-function bestInvoice(invoices?: InvoiceSummary[]): InvoiceSummary | null {
-  const started = (invoices ?? []).filter((i) => i.status !== 'draft' || i.lines_count > 0)
-  if (!started.length) return null
-  const rank = { paid: 3, sent: 2, draft: 1 }
-  return [...started].sort((a, b) => rank[b.status] - rank[a.status])[0]
-}
-
 export default function JobOrdersPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -92,7 +73,6 @@ export default function JobOrdersPage() {
   const [params] = useSearchParams()
   const canWrite = useCan('joborders.manage')
   const canInvoice = useCan('invoices.manage')
-  const canPR = useCan('requests.create')
   const canDelete = useCan('joborders.delete')
 
   const [status, setStatus] = useState(params.get('status') ?? 'enquiry')
@@ -106,10 +86,9 @@ export default function JobOrdersPage() {
   const [deleting, setDeleting] = useState<JobOrder | null>(null)
   const [detail, setDetail] = useState<JobOrder | null>(null)
   const [followUpNote, setFollowUpNote] = useState('')
-  const [requestDesc, setRequestDesc] = useState('')
-  const [requestCat, setRequestCat] = useState('')
   const dirty = useDirty(dialogOpen, form)
-  const currencyLocked = !!editing && hasBillableInvoice(editing)
+  // Same rule as the API (JobOrder::currencyLocked): the currency is fixed once the job order has a job sheet item or an invoice.
+  const currencyLocked = !!editing && ((editing.items_count ?? 0) > 0 || (editing.invoices_count ?? 0) > 0)
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['job-orders', { status, page, search }],
@@ -117,12 +96,6 @@ export default function JobOrdersPage() {
       params: { status, page, search: search || undefined },
     })).data,
   })
-
-  const { data: categories = [], isLoading: categoriesLoading, isError: categoriesError, refetch: refetchCategories } = useQuery({
-    queryKey: ['invoice-line-categories'],
-    queryFn: async () => (await api.get<{ data: InvoiceLineCategory[] }>('/invoice-line-categories')).data.data,
-  })
-  const categoryOptions = useMemo(() => categories.map(categoryToOption), [categories])
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['job-orders'] })
@@ -161,8 +134,8 @@ export default function JobOrdersPage() {
   const openCreate = () => { setEditing(null); setForm(emptyForm); setFieldErrors({}); setDialogOpen(true) }
   const openEdit = (jo: JobOrder) => {
     setDetail(null)
-    // The detail copy can be stale: a PR request raised from the dialog writes a line on the master draft, which makes
-    // the job order billable and locks its currency, but only the list is refetched. Start from the refreshed row.
+    // The detail copy can be stale: an item added on the job sheet page fixes the currency (items_count), and only the
+    // list is refetched. Start from the refreshed row.
     const c = rows.find((r) => r.id === jo.id) ?? jo
     setEditing(c)
     setFieldErrors({})
@@ -199,27 +172,8 @@ export default function JobOrdersPage() {
     onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
   })
 
-  const addRequest = useMutation({
-    mutationFn: (call: JobOrder) => api.post(`/job-orders/${call.id}/requests`, {
-      description: requestDesc,
-      category_id: (!requestCat || requestCat === 'none') ? null : requestCat,
-    }),
-    onSuccess: () => {
-      toast.success(t('common.saved'))
-      setRequestDesc('')
-      setRequestCat('')
-      // The detail copy is stale now (the new line makes the job order billable); openEdit reads the refreshed list row.
-      invalidate()
-    },
-    onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
-  })
-
-  const goCreateInvoice = (call: JobOrder) => {
-    const params = new URLSearchParams({ jobOrderId: call.id })
-    if (call.owner_name) params.set('billedTo', call.owner_name)
-    if (call.owner_id) params.set('clientId', call.owner_id)
-    navigate(`/invoices?${params.toString()}`)
-  }
+  // The builder needs the job sheet, which the job order's own page shows: open it there with the builder up.
+  const goCreateInvoice = (call: JobOrder) => navigate(`/job-orders/${call.id}?newInvoice=1`)
 
   const rows = data?.data ?? []
 
@@ -258,7 +212,7 @@ export default function JobOrdersPage() {
               <TableHead>{t('board.etd')}</TableHead>
               <TableHead>{t('board.superintendent')}</TableHead>
               <TableHead>{t('board.pic')}</TableHead>
-              <TableHead>{t('board.invoiceStatus')}</TableHead>
+              <TableHead>{t('board.billing')}</TableHead>
               <TableHead className="w-24" />
             </TableRow>
           </TableHeader>
@@ -280,33 +234,28 @@ export default function JobOrdersPage() {
                 </TableCell>
               </TableRow>
             )}
-            {rows.map((c) => {
-              const inv = bestInvoice(c.invoices)
-              return (
-                <TableRow key={c.id}>
-                  <TableCell className="whitespace-nowrap font-mono text-xs">{c.jo_number}</TableCell>
-                  <TableCell className="font-medium">
-                    {c.vessel_name}
-                    {c.vessel?.flag && <span className="ml-1 text-xs text-muted-foreground">({c.vessel.flag})</span>}
-                  </TableCell>
-                  <TableCell>{c.owner_name ?? '—'}</TableCell>
-                  <TableCell>{formatDate(c.eta)}</TableCell>
-                  <TableCell>{formatDate(c.etd)}</TableCell>
-                  <TableCell>{c.superintendent ?? '—'}</TableCell>
-                  <TableCell>{picNames(c)}</TableCell>
-                  <TableCell>
-                    {inv
-                      ? <Badge variant={invoiceChipVariant[inv.status]}>{t(`invoices.${inv.status}`)}</Badge>
-                      : <span className="text-xs text-muted-foreground">{t('board.notInvoiced')}</span>}
-                  </TableCell>
-                  <TableCell>
-                    <Button variant="ghost" size="sm" onClick={() => setDetail(c)}>
-                      <Eye className="mr-1 size-4" /> {t('board.details')}
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              )
-            })}
+            {rows.map((c) => (
+              <TableRow key={c.id}>
+                <TableCell className="whitespace-nowrap font-mono text-xs">
+                  <Link to={`/job-orders/${c.id}`} className="text-primary underline-offset-2 hover:underline">{c.jo_number}</Link>
+                </TableCell>
+                <TableCell className="font-medium">
+                  {c.vessel_name}
+                  {c.vessel?.flag && <span className="ml-1 text-xs text-muted-foreground">({c.vessel.flag})</span>}
+                </TableCell>
+                <TableCell>{c.owner_name ?? '—'}</TableCell>
+                <TableCell>{formatDate(c.eta)}</TableCell>
+                <TableCell>{formatDate(c.etd)}</TableCell>
+                <TableCell>{c.superintendent ?? '—'}</TableCell>
+                <TableCell>{picNames(c)}</TableCell>
+                <TableCell><BillingStatusBadge status={c.billing_status} /></TableCell>
+                <TableCell>
+                  <Button variant="ghost" size="sm" onClick={() => setDetail(c)}>
+                    <Eye className="mr-1 size-4" /> {t('board.details')}
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
           </TableBody>
         </Table>
       </div>
@@ -324,37 +273,32 @@ export default function JobOrdersPage() {
             <EmptyState icon={<ClipboardList />} title={t('common.noData')} description={t('board.noCalls')} />
           </div>
         )}
-        {rows.map((c) => {
-          const inv = bestInvoice(c.invoices)
-          return (
-            <div key={c.id} className="flex flex-col gap-2 rounded-md border p-4 shadow-sm bg-card">
-              <div className="flex justify-between items-start">
-                <div>
-                  <div className="font-mono text-xs text-muted-foreground">{c.jo_number}</div>
-                  <div className="font-medium text-base">
-                    {c.vessel_name}
-                    {c.vessel?.flag && <span className="ml-1 text-xs text-muted-foreground">({c.vessel.flag})</span>}
-                  </div>
+        {rows.map((c) => (
+          <div key={c.id} className="flex flex-col gap-2 rounded-md border p-4 shadow-sm bg-card">
+            <div className="flex justify-between items-start">
+              <div>
+                <Link to={`/job-orders/${c.id}`} className="block font-mono text-xs text-primary underline-offset-2 hover:underline">{c.jo_number}</Link>
+                <div className="font-medium text-base">
+                  {c.vessel_name}
+                  {c.vessel?.flag && <span className="ml-1 text-xs text-muted-foreground">({c.vessel.flag})</span>}
                 </div>
-                {inv
-                  ? <Badge variant={invoiceChipVariant[inv.status]}>{t(`invoices.${inv.status}`)}</Badge>
-                  : <span className="text-xs text-muted-foreground">{t('board.notInvoiced')}</span>}
               </div>
-              <div className="text-sm text-muted-foreground flex justify-between">
-                <div>{t('board.eta')}: {formatDate(c.eta)}</div>
-                <div>{t('board.etd')}: {formatDate(c.etd)}</div>
-              </div>
-              <div className="text-sm text-muted-foreground">
-                {c.owner_name ?? '—'}
-              </div>
-              <div className="flex justify-end mt-2">
-                <Button variant="ghost" size="sm" onClick={() => setDetail(c)}>
-                  <Eye className="mr-1 size-4" /> {t('board.details')}
-                </Button>
-              </div>
+              <BillingStatusBadge status={c.billing_status} />
             </div>
-          )
-        })}
+            <div className="text-sm text-muted-foreground flex justify-between">
+              <div>{t('board.eta')}: {formatDate(c.eta)}</div>
+              <div>{t('board.etd')}: {formatDate(c.etd)}</div>
+            </div>
+            <div className="text-sm text-muted-foreground">
+              {c.owner_name ?? '—'}
+            </div>
+            <div className="flex justify-end mt-2">
+              <Button variant="ghost" size="sm" onClick={() => setDetail(c)}>
+                <Eye className="mr-1 size-4" /> {t('board.details')}
+              </Button>
+            </div>
+          </div>
+        ))}
       </div>
 
       {data && data.last_page > 1 && (
@@ -521,35 +465,12 @@ export default function JobOrdersPage() {
             )}
           </div>
 
-          {canPR && detail?.status !== 'lost' && (
-            <div className="space-y-3 pt-2 border-t mt-2">
-              <Label>{t('board.requestSection')}</Label>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <Input placeholder={t('board.requestDescription')} value={requestDesc} onChange={(e) => setRequestDesc(e.target.value)} className="flex-1" />
-                <SearchableSelect
-                  className="w-full sm:w-[200px]"
-                  aria-label={t('board.requestCategory')}
-                  placeholder={t('board.requestCategory')}
-                  options={categoryOptions}
-                  isLoading={categoriesLoading}
-                  isError={categoriesError}
-                  onRetry={() => void refetchCategories()}
-                  clearable
-                  value={requestCat || null}
-                  onChange={(v) => setRequestCat(v ?? '')}
-                />
-                <Button
-                  variant="outline"
-                  disabled={!requestDesc.trim() || addRequest.isPending}
-                  onClick={() => detail && addRequest.mutate(detail)}
-                >
-                  <FilePlus className="mr-1 size-4" /> {t('board.addRequest')}
-                </Button>
-              </div>
-            </div>
-          )}
-
           <DialogFooter className="flex-wrap gap-2">
+            {detail && (
+              <Button variant="outline" asChild>
+                <Link to={`/job-orders/${detail.id}`}><ListChecks className="mr-1 size-4" /> {t('board.jobSheet')}</Link>
+              </Button>
+            )}
             {canDelete && detail && (
               <Button variant="outline" className="text-destructive" onClick={() => setDeleting(detail)}>
                 <Trash2 className="mr-1 size-4" /> {t('common.delete')}

@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Anchor, ReceiptText } from 'lucide-react'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { formatMoney } from '@/lib/format'
+import { useCan } from '@/store/auth'
 
 const CURRENCY_ORDER = ['IDR', 'USD', 'SGD']
 const CURRENCY_COLOR: Record<string, string> = { IDR: '#dc2626', USD: '#2563eb', SGD: '#16a34a' }
@@ -18,11 +19,13 @@ interface ProfitData {
 interface ExecStats {
   activeJobOrders: number
   unpaidInvoices: number
-  profitPerMonth: ProfitData[]
+  /** Absent altogether (not empty) without costs.view: the figure is revenue minus cost. */
+  profitPerMonth?: ProfitData[]
 }
 
 export default function ExecutiveDashboardPage() {
   const { t } = useTranslation()
+  const canSeeCost = useCan('costs.view')
   const { data, isLoading } = useQuery({
     queryKey: ['executive-dashboard'],
     queryFn: async () => (await api.get<ExecStats>('/dashboard/executive')).data,
@@ -67,17 +70,17 @@ export default function ExecutiveDashboardPage() {
         </Card>
       </div>
 
-      {isLoading && (
+      {canSeeCost && isLoading && (
         <Card>
           <CardContent className="flex h-[300px] items-center justify-center">{t('common.loading')}</CardContent>
         </Card>
       )}
-      {!isLoading && charts.length === 0 && (
+      {canSeeCost && !isLoading && charts.length === 0 && (
         <Card>
           <CardContent className="flex h-[300px] items-center justify-center text-muted-foreground">{t('executive.noProfit')}</CardContent>
         </Card>
       )}
-      {charts.map(({ currency, rows }) => (
+      {canSeeCost && charts.map(({ currency, rows }) => (
         <Card key={currency}>
           <CardHeader>
             <CardTitle>{t('executive.profitPerMonth', { currency })}</CardTitle>

@@ -9,6 +9,7 @@ const LISTS = [
   { name: 'Invoices', path: '/invoices', api: /\/api\/v1\/invoices(\?.*)?$/ },
   { name: 'Clients', path: '/clients', api: /\/api\/v1\/clients(\?.*)?$/ },
   { name: 'Vessels', path: '/reference/vessels', api: /\/api\/v1\/vessels(\?.*)?$/ },
+  { name: 'Service catalog', path: '/reference/service-items', api: /\/api\/v1\/service-items(\?.*)?$/ },
 ]
 
 for (const list of LISTS) {

@@ -10,15 +10,16 @@ import { apiAs } from './support/api'
 
 const FORBIDDEN: Record<SeedRole, string[]> = {
   Admin: [],
-  Ops: ['/admin/users', '/admin/roles', '/admin/audit', '/reports/revenue', '/dashboard/executive'],
-  Finance: ['/admin/users', '/admin/roles', '/admin/audit'],
-  PR: ['/admin/users', '/admin/roles', '/admin/audit', '/reports/revenue', '/dashboard/executive'],
+  Ops: ['/admin/users', '/admin/roles', '/admin/audit', '/settings/billing', '/reports/revenue', '/dashboard/executive'],
+  Finance: ['/admin/users', '/admin/roles', '/admin/audit', '/settings/billing'],
+  PR: ['/admin/users', '/admin/roles', '/admin/audit', '/settings/billing', '/reports/revenue', '/dashboard/executive'],
 }
+// The service catalog is readable by every signed-in role (writing it is the catalog.manage capability).
 const ALLOWED: Record<SeedRole, string[]> = {
-  Admin: ['/admin/users', '/admin/roles', '/admin/audit', '/reports/revenue', '/dashboard/executive', '/account'],
-  Ops: ['/job-orders', '/clients', '/invoices', '/account'],
-  Finance: ['/reports/revenue', '/dashboard/executive', '/invoices', '/account'],
-  PR: ['/job-orders', '/invoices', '/clients', '/account'],
+  Admin: ['/admin/users', '/admin/roles', '/admin/audit', '/settings/billing', '/reports/revenue', '/dashboard/executive', '/reference/service-items', '/account'],
+  Ops: ['/job-orders', '/clients', '/invoices', '/reference/service-items', '/account'],
+  Finance: ['/reports/revenue', '/dashboard/executive', '/invoices', '/reference/service-items', '/account'],
+  PR: ['/job-orders', '/invoices', '/clients', '/reference/service-items', '/account'],
 }
 
 for (const role of Object.keys(FORBIDDEN) as SeedRole[]) {
@@ -64,6 +65,24 @@ test.describe('menu', () => {
     }
   })
 
+  test('every role finds the service catalog in the menu', async ({ as }) => {
+    for (const role of ['Admin', 'Ops', 'Finance', 'PR'] as SeedRole[]) {
+      const page = await as(role)
+      await page.goto('/dashboard')
+      await expect(link(page, '/reference/service-items').first(), role).toBeVisible()
+    }
+  })
+
+  test('only Admin finds the billing settings in the menu', async ({ as }) => {
+    for (const role of ['Admin', 'Ops', 'Finance', 'PR'] as SeedRole[]) {
+      const page = await as(role)
+      await page.goto('/dashboard')
+      // The menu is built from the capabilities /auth/me returns: wait for the sidebar before counting.
+      await expect(link(page, '/dashboard').first()).toBeVisible()
+      await expect(link(page, '/settings/billing'), role).toHaveCount(role === 'Admin' ? 1 : 0)
+    }
+  })
+
   test('Finance sees reports but not administration', async ({ as }) => {
     const page = await as('Finance')
     await page.goto('/dashboard')
@@ -86,6 +105,16 @@ test('the API refuses what the menu hides (a direct call is not a way around the
   }
   expect((await ops.post('/api/v1/invoices', { data: {} })).status()).toBe(403)
   await ops.dispose()
+
+  // Finance issues invoices but does not manage what is printed on them: that is settings.billing, Admin's.
+  await as('Finance')
+  const finance = await apiAs('Finance')
+  expect((await finance.put('/api/v1/settings/company-profile', { data: { name: 'Nope' } })).status()).toBe(403)
+  expect((await finance.post('/api/v1/bank-accounts', { data: { currency: 'USD', bankName: 'x', accountName: 'x', accountNumber: '1' } })).status()).toBe(403)
+  // ...but reads both, because the account is on every invoice it issues.
+  expect((await finance.get('/api/v1/bank-accounts')).status()).toBe(200)
+  expect((await finance.get('/api/v1/settings/company-profile')).status()).toBe(200)
+  await finance.dispose()
 })
 
 test.describe('Roles screen', () => {
@@ -96,7 +125,17 @@ test.describe('Roles screen', () => {
     await page.goto('/admin/roles')
     const matrix = page.getByTestId('permission-matrix')
     await expect(matrix).toBeVisible()
-    await expect(matrix.locator('tbody tr[data-testid^="cap-"]')).toHaveCount(15)
+    await expect(matrix.locator('tbody tr[data-testid^="cap-"]')).toHaveCount(21)
+    // The old PR-request capability is now two job sheet ones: add work (Ops/PR) and price it (Finance).
+    await expect(matrix.getByTestId('cap-jobitems.create')).toContainText('Add and edit job sheet items')
+    await expect(matrix.getByTestId('cap-jobitems.price')).toContainText('Enter cost and change prices on job sheet items')
+    // Issuing, revising and the billing settings are capabilities of their own (invoices.manage only edits drafts).
+    await expect(matrix.getByTestId('cap-invoices.manage')).toContainText('Create and edit draft invoices')
+    await expect(matrix.getByTestId('cap-invoices.issue')).toContainText('Issue invoices and mark them paid')
+    await expect(matrix.getByTestId('cap-invoices.revise')).toContainText('Revise issued invoices')
+    await expect(matrix.getByTestId('cap-settings.billing')).toContainText('Manage bank accounts and the company profile')
+    await expect(page.getByRole('checkbox', { name: 'settings.billing — Admin' })).toBeChecked()
+    await expect(page.getByRole('checkbox', { name: 'settings.billing — Finance' })).toBeEnabled()
 
     const adminBox = page.getByRole('checkbox', { name: 'reports.view — Admin' })
     await expect(adminBox).toBeChecked()
@@ -129,6 +168,16 @@ test.describe('Roles screen', () => {
       await ops.goto('/reports/revenue')
       await expect(ops.getByTestId('forbidden-page')).toHaveCount(0)
       await expect(ops.locator('a[href="/reports/revenue"]').first()).toBeVisible()
+
+      // reports.view is not costs.view: the report opens for Ops, without the cost and profit columns it has no right to.
+      await expect(ops.getByRole('heading', { name: 'Profit by category' })).toBeVisible()
+      await expect(ops.getByRole('columnheader', { name: 'Total amount' })).toBeVisible()
+      await expect(ops.getByRole('columnheader', { name: 'Total cost' })).toHaveCount(0)
+      await expect(ops.getByRole('columnheader', { name: 'Profit', exact: true })).toHaveCount(0)
+      const opsApi = await apiAs('Ops')
+      const profit = (await (await opsApi.get('/api/v1/reports/profit')).json()) as { data: Record<string, unknown>[] }
+      for (const row of profit.data) expect('total_cost' in row || 'profit' in row, 'the API leaves cost and profit out').toBe(false)
+      await opsApi.dispose()
     } finally {
       // Restore, whatever happened above, so the other specs see the default matrix.
       await admin.goto('/admin/roles')
