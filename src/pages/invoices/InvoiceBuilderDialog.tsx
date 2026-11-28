@@ -40,7 +40,8 @@ type Mode = 'remaining' | 'amount' | 'percent'
 const MODES: Mode[] = ['remaining', 'amount', 'percent']
 
 /** One ticked job sheet item: how much of it this invoice bills, and the words it prints. */
-interface Pick { mode: Mode; value: string; description: string; showText: boolean }
+/** `original` is the stored text a reopened line came with: only a text that differs from it is sent, so the API can rebuild the rest. */
+interface Pick { mode: Mode; value: string; description: string; original: string; showText: boolean }
 interface Discount { key: number; description: string; amount: string }
 type SummaryItem = BillingSummary['items'][number]
 type Sent = { kind: 'item'; id: string } | { kind: 'discount'; key: number }
@@ -56,7 +57,7 @@ function initialPicks(invoice?: Invoice): Record<string, Pick> {
   const picks: Record<string, Pick> = {}
   for (const line of invoice?.lines ?? []) {
     // An edit must not silently take everything left: a reopened line starts as the exact amount it stored.
-    if (line.job_order_item_id) picks[line.job_order_item_id] = { mode: 'amount', value: line.amount, description: line.description, showText: false }
+    if (line.job_order_item_id) picks[line.job_order_item_id] = { mode: 'amount', value: line.amount, description: line.description, original: line.description, showText: false }
   }
   return picks
 }
@@ -150,7 +151,7 @@ function BuilderForm({ onOpenChange, jobOrderId, invoice }: {
   const toggleItem = (item: SummaryItem, on: boolean) => {
     setPicks((all) => {
       if (!on) return Object.fromEntries(Object.entries(all).filter(([id]) => id !== item.id))
-      return { ...all, [item.id]: { mode: 'remaining', value: '', description: '', showText: false } }
+      return { ...all, [item.id]: { mode: 'remaining', value: '', description: '', original: '', showText: false } }
     })
     clearRowErrors(`item:${item.id}`)
   }
@@ -179,7 +180,7 @@ function BuilderForm({ onOpenChange, jobOrderId, invoice }: {
         jobOrderItemId: item.id,
         ...(pick.mode === 'amount' ? { amount: pick.value } : {}),
         ...(pick.mode === 'percent' ? { percent: pick.value } : {}),
-        ...(pick.description.trim() ? { description: pick.description.trim() } : {}),
+        ...(pick.description.trim() && pick.description.trim() !== pick.original.trim() ? { description: pick.description.trim() } : {}),
       })
       sent.push({ kind: 'item', id: item.id })
     }
