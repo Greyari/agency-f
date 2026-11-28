@@ -2,12 +2,11 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { format } from 'date-fns'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { downloadFile } from '@/lib/download'
 import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
-import { formatCurrencyAmount, formatDate } from '@/lib/format'
+import { formatCurrencyAmount, formatDate, todayInJakarta } from '@/lib/format'
 import { invalidateInvoices, invoiceFileName } from '@/lib/invoices'
 import { useDirty } from '@/hooks/use-dirty'
 import { useCan } from '@/store/auth'
@@ -117,8 +116,8 @@ export function MarkPaidDialog({ invoice, open, onOpenChange }: ActionProps) {
 function MarkPaidForm({ invoice, onOpenChange }: Omit<ActionProps, 'open'>) {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  // Local calendar day: a payment cannot be dated in the future.
-  const today = format(new Date(), 'yyyy-MM-dd')
+  // The server's business day (Jakarta), not the browser's: a payment cannot be dated after it.
+  const today = todayInJakarta()
   const [paidAt, setPaidAt] = useState(today)
   const [errors, setErrors] = useState<FieldErrors>({})
   const dirty = useDirty(true, { paidAt })

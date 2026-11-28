@@ -25,6 +25,11 @@ export function formatDateTime(value?: string | Date | null, placeholder = '—'
   return d ? format(d, 'dd-MM-yyyy HH:mm') : placeholder
 }
 
+/** Today's calendar day in the server's business time zone (Asia/Jakarta) as `yyyy-MM-dd`: what the API checks a date against. */
+export function todayInJakarta(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+}
+
 /** An ISO instant from the API as the value of an <input type="datetime-local">, in the browser's time zone. */
 export function toDateTimeLocal(value?: string | null): string {
   const d = toDate(value)

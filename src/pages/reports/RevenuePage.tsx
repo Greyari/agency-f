@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '@/api/client'
-import { formatMoney } from '@/lib/format'
+import { formatCurrencyAmount } from '@/lib/format'
 import { useCan } from '@/store/auth'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -85,9 +85,9 @@ export default function RevenuePage() {
               <CardTitle className="text-sm font-medium">{c.currency} · {t('reports.invoiceCount')}: {c.invoices}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-1 text-sm">
-              <div className="flex justify-between"><span className="text-muted-foreground">{t('reports.invoiced')}</span><span className="font-medium">{formatMoney(c.currency, c.invoiced)}</span></div>
-              <div className="flex justify-between"><span className="text-muted-foreground">{t('reports.outstanding')}</span><span className="font-medium text-amber-600">{formatMoney(c.currency, c.outstanding)}</span></div>
-              <div className="flex justify-between"><span className="text-muted-foreground">{t('reports.paid')}</span><span className="font-medium text-success">{formatMoney(c.currency, c.paid)}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">{t('reports.invoiced')}</span><span className="font-medium">{formatCurrencyAmount(c.currency, c.invoiced)}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">{t('reports.outstanding')}</span><span className="font-medium text-amber-600">{formatCurrencyAmount(c.currency, c.outstanding)}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">{t('reports.paid')}</span><span className="font-medium text-success">{formatCurrencyAmount(c.currency, c.paid)}</span></div>
             </CardContent>
           </Card>
         ))}
@@ -115,9 +115,9 @@ export default function RevenuePage() {
                 <TableRow key={`${r.client}-${r.currency}-${i}`}>
                   <TableCell className="font-medium">{r.client}</TableCell>
                   <TableCell>{r.currency}</TableCell>
-                  <TableCell className="text-right">{formatMoney(r.currency, r.invoiced)}</TableCell>
-                  <TableCell className="text-right text-amber-600">{formatMoney(r.currency, r.outstanding)}</TableCell>
-                  <TableCell className="text-right text-success">{formatMoney(r.currency, r.paid)}</TableCell>
+                  <TableCell className="text-right">{formatCurrencyAmount(r.currency, r.invoiced)}</TableCell>
+                  <TableCell className="text-right text-amber-600">{formatCurrencyAmount(r.currency, r.outstanding)}</TableCell>
+                  <TableCell className="text-right text-success">{formatCurrencyAmount(r.currency, r.paid)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -146,9 +146,9 @@ export default function RevenuePage() {
                 <TableRow key={`${r.is_discount ? 'discount' : r.category}-${r.currency}-${i}`} data-testid="profit-row">
                   <TableCell className="font-medium">{r.is_discount ? t('reports.discount') : r.category}</TableCell>
                   <TableCell>{r.currency}</TableCell>
-                  <TableCell className="text-right">{formatMoney(r.currency, r.total_amount)}</TableCell>
-                  {canSeeCost && <TableCell className="text-right text-destructive">{r.total_cost === undefined ? '—' : formatMoney(r.currency, r.total_cost)}</TableCell>}
-                  {canSeeCost && <TableCell className="text-right text-success font-semibold">{r.profit === undefined ? '—' : formatMoney(r.currency, r.profit)}</TableCell>}
+                  <TableCell className="text-right">{formatCurrencyAmount(r.currency, r.total_amount)}</TableCell>
+                  {canSeeCost && <TableCell className="text-right text-destructive">{r.total_cost === undefined ? '—' : formatCurrencyAmount(r.currency, r.total_cost)}</TableCell>}
+                  {canSeeCost && <TableCell className="text-right text-success font-semibold">{r.profit === undefined ? '—' : formatCurrencyAmount(r.currency, r.profit)}</TableCell>}
                 </TableRow>
               ))}
             </TableBody>
