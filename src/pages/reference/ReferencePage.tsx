@@ -3,7 +3,9 @@
  * @file ReferencePage.tsx
  * @description Halaman generik CRUD data referensi (`vessels`, `invoice-line-categories`)
  *              berbasis konfigurasi `TABLES` dengan pencarian, `<ResponsiveTable>`,
- *              modal tambah/ubah, dan dialog konfirmasi hapus.
+ *              modal tambah/ubah, dan dialog konfirmasi hapus. Untuk `vessels`,
+ *              mendukung metrik teknis maritim (`grt_numeric`, `loa_meters`,
+ *              `trade_type`, `ex_vessel_name`).
  *
  * ALUR KERJA (CODE FLOW):
  * 1. Resolusi Konfigurasi: Membaca parameter rute `:table` untuk menentukan judul,
@@ -74,16 +76,22 @@ type FieldDef = {
   /** Key terjemahan label kolom/field */
   labelKey: string
   /** Tipe input form (default: text) */
-  type?: 'text' | 'textarea' | 'select'
+  type?: 'text' | 'number' | 'textarea' | 'select'
   /** Opsi pilihan jika `type === 'select'` */
   options?: { value: string; labelKey: string }[]
+  /** Nilai bawaan saat membuat rekaman baru */
+  defaultValue?: string
   /** Penanda wajib isi */
   required?: boolean
+  /** Atribut `step` untuk input numerik */
+  step?: string
+  /** Atribut `min` untuk input numerik */
+  min?: string
 }
 
 /**
  * Konfigurasi tabel referensi yang didukung halaman ini (`config/permissions.php`):
- * - `vessels`: punya status `is_active` dan soft delete.
+ * - `vessels`: punya status `is_active`, metrik teknis maritim, dan soft delete.
  * - `invoice-line-categories`: tanpa `is_active` dan hapus permanen.
  */
 const TABLES: Record<
@@ -107,6 +115,34 @@ const TABLES: Record<
       { key: 'name', column: 'name', labelKey: 'common.name', required: true },
       { key: 'flag', column: 'flag', labelKey: 'reference.flag' },
       { key: 'grt', column: 'grt', labelKey: 'reference.grt' },
+      {
+        key: 'grtNumeric',
+        column: 'grt_numeric',
+        labelKey: 'reference.grtNumeric',
+        type: 'number',
+        step: '0.01',
+        min: '0',
+      },
+      {
+        key: 'loaMeters',
+        column: 'loa_meters',
+        labelKey: 'reference.loaMeters',
+        type: 'number',
+        step: '0.01',
+        min: '0',
+      },
+      {
+        key: 'tradeType',
+        column: 'trade_type',
+        labelKey: 'reference.tradeType',
+        type: 'select',
+        defaultValue: 'foreign',
+        options: [
+          { value: 'foreign', labelKey: 'reference.tradeTypes.foreign' },
+          { value: 'domestic', labelKey: 'reference.tradeTypes.domestic' },
+        ],
+      },
+      { key: 'exVesselName', column: 'ex_vessel_name', labelKey: 'reference.exVesselName' },
     ],
   },
   'invoice-line-categories': {
@@ -159,14 +195,14 @@ export default function ReferencePage() {
   const emptyForm = useMemo(() => {
     const f: Record<string, string | boolean> = config?.hasActive ? { isActive: true } : {}
     config?.fields.forEach((field) => {
-      f[field.key] = ''
+      f[field.key] = field.defaultValue ?? ''
     })
     return f
   }, [config])
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: [table] })
-    // Perubahan nama kapal ikut disalin ke kolom `vessel_name` pada job order terkait.
+    // Perubahan nama/metrik kapal ikut disalin atau dipakai oleh job order & tarif terkait.
     void qc.invalidateQueries({ queryKey: ['job-orders'] })
   }
 
@@ -211,7 +247,8 @@ export default function ReferencePage() {
     setEditing(row)
     const f: Record<string, string | boolean> = config.hasActive ? { isActive: row.is_active } : {}
     config.fields.forEach((field) => {
-      f[field.key] = (row[field.column] as string | null) ?? ''
+      const raw = row[field.column]
+      f[field.key] = raw === null || raw === undefined ? (field.defaultValue ?? '') : String(raw)
     })
     setForm(f)
     setDialogOpen(true)
@@ -223,14 +260,18 @@ export default function ReferencePage() {
       (f, idx): TableColumn<ReferenceRow> => ({
         key: f.key,
         header: t(f.labelKey),
+        align: f.type === 'number' ? 'right' : 'left',
         render: (row) => {
-          const val =
-            f.type === 'select' && f.options
-              ? t(f.options.find((o) => o.value === row[f.column])?.labelKey ?? '', {
-                  defaultValue: String(row[f.column] ?? '—'),
-                })
-              : String(row[f.column] ?? '—')
-          return idx === 0 ? <span className="font-medium">{val}</span> : val
+          const raw = row[f.column]
+          if (f.type === 'select' && f.options) {
+            const opt = f.options.find((o) => o.value === raw)
+            const text = opt ? t(opt.labelKey) : String(raw ?? '—')
+            return <Badge variant="outline">{text}</Badge>
+          }
+          const val = raw === null || raw === undefined || raw === '' ? '—' : String(raw)
+          if (idx === 0) return <span className="font-medium">{val}</span>
+          if (f.type === 'number') return <span className="font-mono text-xs tabular-nums">{val}</span>
+          return val
         },
       }),
     ),
@@ -324,56 +365,63 @@ export default function ReferencePage() {
             <DialogTitle>
               {editing ? t('common.edit') : t('common.add')} — {t(config.titleKey)}
             </DialogTitle>
-            <DialogDescription>
-              {t(config.titleKey)}
-            </DialogDescription>
+            <DialogDescription>{t(config.titleKey)}</DialogDescription>
           </DialogHeader>
           <form
-            className="grid gap-4"
+            className="grid gap-4 sm:grid-cols-2"
             onSubmit={(e) => {
               e.preventDefault()
               save.mutate()
             }}
           >
-            {config.fields.map((f) => (
-              <div key={f.key} className="grid gap-2">
-                <Label>
-                  {t(f.labelKey)}
-                  {f.required ? ' *' : ''}
-                </Label>
-                {f.type === 'select' && f.options ? (
-                  <Select
-                    value={(form[f.key] as string) || undefined}
-                    onValueChange={(v) => setForm((prev) => ({ ...prev, [f.key]: v }))}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="—" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {f.options.map((o) => (
-                        <SelectItem key={o.value} value={o.value}>
-                          {t(o.labelKey)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : f.type === 'textarea' ? (
-                  <Textarea
-                    rows={4}
-                    value={(form[f.key] as string) ?? ''}
-                    onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                  />
-                ) : (
-                  <Input
-                    required={f.required}
-                    value={(form[f.key] as string) ?? ''}
-                    onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                  />
-                )}
-              </div>
-            ))}
+            {config.fields.map((f) => {
+              const spanFull = f.key === 'name' || f.key === 'exVesselName' || f.type === 'textarea'
+              return (
+                <div key={f.key} className={`grid gap-2 ${spanFull ? 'sm:col-span-2' : ''}`}>
+                  <Label htmlFor={`ref-${f.key}`}>
+                    {t(f.labelKey)}
+                    {f.required ? ' *' : ''}
+                  </Label>
+                  {f.type === 'select' && f.options ? (
+                    <Select
+                      value={(form[f.key] as string) || undefined}
+                      onValueChange={(v) => setForm((prev) => ({ ...prev, [f.key]: v }))}
+                    >
+                      <SelectTrigger id={`ref-${f.key}`}>
+                        <SelectValue placeholder="—" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {f.options.map((o) => (
+                          <SelectItem key={o.value} value={o.value}>
+                            {t(o.labelKey)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : f.type === 'textarea' ? (
+                    <Textarea
+                      id={`ref-${f.key}`}
+                      rows={4}
+                      value={(form[f.key] as string) ?? ''}
+                      onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                    />
+                  ) : (
+                    <Input
+                      id={`ref-${f.key}`}
+                      type={f.type === 'number' ? 'number' : 'text'}
+                      step={f.step}
+                      min={f.min}
+                      inputMode={f.type === 'number' ? 'decimal' : undefined}
+                      required={f.required}
+                      value={(form[f.key] as string) ?? ''}
+                      onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                    />
+                  )}
+                </div>
+              )
+            })}
             {config.hasActive && (
-              <label className="flex items-center gap-2 text-sm">
+              <label className="flex items-center gap-2 text-sm sm:col-span-2">
                 <Checkbox
                   checked={form.isActive === true}
                   onCheckedChange={(v) => setForm((prev) => ({ ...prev, isActive: v === true }))}
@@ -381,7 +429,7 @@ export default function ReferencePage() {
                 {t('common.active')}
               </label>
             )}
-            <DialogFooter>
+            <DialogFooter className="sm:col-span-2">
               <Button
                 type="button"
                 variant="outline"

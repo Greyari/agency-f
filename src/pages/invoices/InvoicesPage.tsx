@@ -55,20 +55,20 @@ import InvoiceBuilderDialog from './InvoiceBuilderDialog'
 // ============================================================================
 
 const STATUSES = ['all', 'draft', 'sent', 'paid', 'void'] as const
-const TYPES = ['pre_departure', 'additional'] as const
+const TYPES = ['pre_departure', 'additional', 'proforma'] as const
 
 /**
- * Membentuk label ringkas job order (`JO · Nama Kapal`) untuk sel daftar invoice.
+ * Membentuk label ringkas job order (`JO · Subjek/Kapal`) untuk sel daftar invoice.
  */
 const jobOrderLabel = (jo?: Invoice['job_order']) =>
-  jo ? `${jo.jo_number} · ${jo.vessel_name}` : '—'
+  jo ? `${jo.jo_number} · ${jo.subject || jo.vessel_name}` : '—'
 
 // ============================================================================
 // 2. KOMPONEN PENDUKUNG (HELPER COMPONENTS)
 // ============================================================================
 
 /**
- * Tautan nomor invoice menuju halaman detail, atau penanda draft jika belum terbit.
+ * Tautan nomor invoice menuju halaman detail, atau penanda draft/proforma jika belum bernomor seri.
  */
 function InvoiceNumber({ invoice }: { invoice: Invoice }) {
   const { t } = useTranslation()
@@ -81,7 +81,9 @@ function InvoiceNumber({ invoice }: { invoice: Invoice }) {
     >
       {invoice.display_number ?? (
         <span className="font-sans font-normal text-muted-foreground">
-          {t('invoices.draftShort')}
+          {invoice.type === 'proforma' && invoice.status !== 'draft'
+            ? t('invoices.proformaTitle')
+            : t('invoices.draftShort')}
         </span>
       )}
     </Link>
@@ -183,7 +185,17 @@ export default function InvoicesPage() {
       key: 'type',
       header: t('invoices.type'),
       className: 'whitespace-nowrap',
-      render: (inv) => t(`invoices.${inv.type}`),
+      render: (inv) =>
+        inv.type === 'proforma' ? (
+          <Badge
+            variant="outline"
+            className="border-gold-400 bg-gold-100/70 text-gold-text dark:border-gold-700 dark:bg-gold-900/20"
+          >
+            {t(`invoices.${inv.type}`)}
+          </Badge>
+        ) : (
+          t(`invoices.${inv.type}`)
+        ),
     },
     {
       key: 'invoiceDate',

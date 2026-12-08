@@ -73,14 +73,26 @@ import { Textarea } from '@/components/ui/textarea'
 const orNull = (value: string) => (value.trim() === '' ? null : value.trim())
 
 type ProfileForm = Record<keyof CompanyProfile, string>
-const PROFILE_FIELDS: (keyof CompanyProfile)[] = ['name', 'address', 'npwp', 'phone', 'email']
+const PROFILE_FIELDS: (keyof CompanyProfile)[] = [
+  'name',
+  'tagline',
+  'address',
+  'npwp',
+  'phone',
+  'fax',
+  'email',
+  'website',
+]
 
 const toForm = (profile: CompanyProfile): ProfileForm => ({
   name: profile.name ?? '',
+  tagline: profile.tagline ?? '',
   address: profile.address ?? '',
   npwp: profile.npwp ?? '',
   phone: profile.phone ?? '',
+  fax: profile.fax ?? '',
   email: profile.email ?? '',
+  website: profile.website ?? '',
 })
 
 type AccountForm = {
@@ -90,6 +102,7 @@ type AccountForm = {
   accountNumber: string
   swiftCode: string
   branch: string
+  location: string
   isDefault: boolean
   isActive: boolean
 }
@@ -101,6 +114,7 @@ const emptyAccount: AccountForm = {
   accountNumber: '',
   swiftCode: '',
   branch: '',
+  location: 'Indonesia',
   isDefault: false,
   isActive: true,
 }
@@ -164,15 +178,16 @@ function CompanyProfileForm({ profile }: { profile: CompanyProfile }) {
         <FieldError message={errors.name} />
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="cp-npwp">{t('settings.billing.npwp')}</Label>
+        <Label htmlFor="cp-tagline">{t('settings.billing.tagline')}</Label>
         <Input
-          id="cp-npwp"
-          maxLength={32}
-          aria-invalid={!!errors.npwp}
-          value={form.npwp}
-          onChange={(e) => set('npwp', e.target.value)}
+          id="cp-tagline"
+          maxLength={255}
+          placeholder={t('settings.billing.taglinePlaceholder')}
+          aria-invalid={!!errors.tagline}
+          value={form.tagline}
+          onChange={(e) => set('tagline', e.target.value)}
         />
-        <FieldError message={errors.npwp} />
+        <FieldError message={errors.tagline} />
       </div>
       <div className="grid gap-2 sm:col-span-2">
         <Label htmlFor="cp-address">{t('settings.billing.address')}</Label>
@@ -198,6 +213,17 @@ function CompanyProfileForm({ profile }: { profile: CompanyProfile }) {
         <FieldError message={errors.phone} />
       </div>
       <div className="grid gap-2">
+        <Label htmlFor="cp-fax">{t('settings.billing.fax')}</Label>
+        <Input
+          id="cp-fax"
+          maxLength={64}
+          aria-invalid={!!errors.fax}
+          value={form.fax}
+          onChange={(e) => set('fax', e.target.value)}
+        />
+        <FieldError message={errors.fax} />
+      </div>
+      <div className="grid gap-2">
         <Label htmlFor="cp-email">{t('settings.billing.email')}</Label>
         <Input
           id="cp-email"
@@ -208,6 +234,29 @@ function CompanyProfileForm({ profile }: { profile: CompanyProfile }) {
           onChange={(e) => set('email', e.target.value)}
         />
         <FieldError message={errors.email} />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="cp-website">{t('settings.billing.website')}</Label>
+        <Input
+          id="cp-website"
+          maxLength={255}
+          placeholder={t('settings.billing.websitePlaceholder')}
+          aria-invalid={!!errors.website}
+          value={form.website}
+          onChange={(e) => set('website', e.target.value)}
+        />
+        <FieldError message={errors.website} />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="cp-npwp">{t('settings.billing.npwp')}</Label>
+        <Input
+          id="cp-npwp"
+          maxLength={32}
+          aria-invalid={!!errors.npwp}
+          value={form.npwp}
+          onChange={(e) => set('npwp', e.target.value)}
+        />
+        <FieldError message={errors.npwp} />
       </div>
       <p className="text-xs text-muted-foreground sm:col-span-2">
         {t('settings.billing.companyHelp')}
@@ -237,6 +286,7 @@ function AccountDialog({ account, onClose }: { account: BankAccount | null; onCl
           accountNumber: account.account_number,
           swiftCode: account.swift_code ?? '',
           branch: account.branch ?? '',
+          location: account.location ?? 'Indonesia',
           isDefault: account.is_default,
           isActive: account.is_active,
         }
@@ -257,6 +307,7 @@ function AccountDialog({ account, onClose }: { account: BankAccount | null; onCl
         accountNumber: form.accountNumber.trim(),
         swiftCode: orNull(form.swiftCode),
         branch: orNull(form.branch),
+        location: form.location.trim() || 'Indonesia',
         // Rekening nonaktif tidak boleh menjadi default: API menolak pasangan tersebut.
         isDefault: form.isActive && form.isDefault,
         isActive: form.isActive,
@@ -381,6 +432,18 @@ function AccountDialog({ account, onClose }: { account: BankAccount | null; onCl
             />
             <FieldError message={errors.branch} />
           </div>
+          <div className="grid gap-2 sm:col-span-2">
+            <Label htmlFor="ba-location">{t('settings.billing.location')}</Label>
+            <Input
+              id="ba-location"
+              maxLength={120}
+              placeholder="Indonesia"
+              aria-invalid={!!errors.location}
+              value={form.location}
+              onChange={(e) => set('location', e.target.value)}
+            />
+            <FieldError message={errors.location} />
+          </div>
           <div className="grid gap-3 sm:col-span-2">
             <label className="flex items-center gap-3 text-sm">
               <Switch
@@ -489,6 +552,11 @@ function BankAccounts() {
       header: t('settings.billing.swiftCode'),
       render: (account) =>
         account.swift_code ? <span className="font-mono text-xs">{account.swift_code}</span> : '—',
+    },
+    {
+      key: 'location',
+      header: t('settings.billing.location'),
+      render: (account) => account.location ?? account.branch ?? 'Indonesia',
     },
     {
       key: 'branch',

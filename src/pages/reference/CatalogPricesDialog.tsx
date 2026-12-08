@@ -77,6 +77,7 @@ type PriceForm = {
   currency: Currency
   unitPrice: string
   feePct: string
+  discountPct: string
   validFrom: string
   validTo: string
   notes: string
@@ -87,6 +88,7 @@ const emptyForm: PriceForm = {
   currency: 'USD',
   unitPrice: '',
   feePct: '',
+  discountPct: '',
   validFrom: '',
   validTo: '',
   notes: '',
@@ -118,6 +120,8 @@ export default function CatalogPricesDialog({
   const qc = useQueryClient()
   const costPlus = item?.pricing_type === 'cost_plus_percent'
   const showFee = costPlus && canSeeFee
+  const showUnitPrice = !!item && item.pricing_type !== 'cost_plus_percent' && item.pricing_type !== 'ad_hoc'
+  const unitPriceRequired = item?.pricing_type === 'fixed_unit'
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<ServiceItemPrice | null>(null)
@@ -145,11 +149,12 @@ export default function CatalogPricesDialog({
       const body: Record<string, unknown> = {
         clientId: form.clientId,
         currency: form.currency,
+        discountPct: form.discountPct === '' ? null : form.discountPct,
         validFrom: form.validFrom,
         validTo: form.validTo === '' ? null : form.validTo,
         notes: form.notes.trim() === '' ? null : form.notes.trim(),
       }
-      if (item!.pricing_type === 'fixed_unit') {
+      if (showUnitPrice) {
         body.unitPrice = form.unitPrice === '' ? null : form.unitPrice
       } else if (canSeeFee || form.feePct !== '') {
         // Tanpa `costs.view` nilai fee tidak terlihat; jangan kirim string kosong yang akan menghapus fee.
@@ -196,6 +201,7 @@ export default function CatalogPricesDialog({
       currency: p.currency,
       unitPrice: p.unit_price ?? '',
       feePct: p.fee_pct ?? '',
+      discountPct: p.discount_pct ?? '',
       validFrom: p.valid_from,
       validTo: p.valid_to ?? '',
       notes: p.notes ?? '',
@@ -219,7 +225,7 @@ export default function CatalogPricesDialog({
       header: t('reference.catalog.currency'),
       render: (p) => p.currency,
     },
-    ...(item?.pricing_type === 'fixed_unit'
+    ...(showUnitPrice
       ? [
           {
             key: 'unitPrice',
@@ -251,6 +257,14 @@ export default function CatalogPricesDialog({
           } satisfies TableColumn<ServiceItemPrice>,
         ]
       : []),
+    {
+      key: 'discountPct',
+      header: t('reference.catalog.discountPct'),
+      align: 'right',
+      render: (p) => (
+        <span className="tabular-nums">{p.discount_pct == null ? '—' : `${p.discount_pct}%`}</span>
+      ),
+    },
     {
       key: 'validFrom',
       header: t('reference.catalog.validFrom'),
@@ -391,13 +405,16 @@ export default function CatalogPricesDialog({
                 <FieldError message={fieldErrors.currency} />
               </div>
 
-              {item?.pricing_type === 'fixed_unit' ? (
+              {showUnitPrice ? (
                 <div className="grid gap-2">
-                  <Label htmlFor="price-unit-price">{t('reference.catalog.unitPrice')} *</Label>
+                  <Label htmlFor="price-unit-price">
+                    {t('reference.catalog.unitPrice')}
+                    {unitPriceRequired ? ' *' : ''}
+                  </Label>
                   <Input
                     id="price-unit-price"
                     type="number"
-                    required
+                    required={unitPriceRequired}
                     min={0}
                     step="0.01"
                     inputMode="decimal"
@@ -429,6 +446,23 @@ export default function CatalogPricesDialog({
                   <FieldError message={fieldErrors.feePct} />
                 </div>
               )}
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="price-discount-pct">{t('reference.catalog.discountPct')}</Label>
+              <Input
+                id="price-discount-pct"
+                type="number"
+                min={0}
+                max={100}
+                step="0.01"
+                inputMode="decimal"
+                placeholder={t('reference.catalog.discountHint')}
+                aria-invalid={!!fieldErrors.discountPct}
+                value={form.discountPct}
+                onChange={(e) => setForm((f) => ({ ...f, discountPct: e.target.value }))}
+              />
+              <FieldError message={fieldErrors.discountPct} />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">

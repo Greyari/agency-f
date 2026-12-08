@@ -121,10 +121,27 @@ export interface Client {
   contact_name: string | null
   contact_email: string | null
   contact_phone: string | null
+  fax?: string | null
+  website?: string | null
+  default_discount_pct?: string | null
   synced_at: string | null
   is_active: boolean
   default_currency: Currency
   payment_terms_days: number | null
+}
+
+export type VesselTradeType = 'foreign' | 'domestic'
+
+export interface AgencyVessel {
+  id: string
+  name: string
+  flag: string | null
+  grt: string | null
+  grt_numeric?: string | null
+  loa_meters?: string | null
+  trade_type?: VesselTradeType
+  ex_vessel_name?: string | null
+  is_active: boolean
 }
 
 export interface FollowUp {
@@ -139,14 +156,20 @@ export interface InvoiceLineCategory {
   name: string
 }
 
-export type InvoiceType = 'pre_departure' | 'additional'
+export type InvoiceType = 'pre_departure' | 'additional' | 'proforma'
 export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'void'
+export type InvoiceLineKind = 'group_header' | 'item' | 'sub_item' | 'handling_fee' | 'note' | 'discount'
 
-/** What an invoice line bills: a portion of a job sheet item, or (no item, negative amount) a discount. */
+/** What an invoice line bills: a portion of a job sheet item, hierarchical child/handling fee, or (no item, negative amount) a discount. */
 export interface InvoiceLine {
   id: string
   invoice_id: string
   job_order_item_id: string | null
+  parent_line_id?: string | null
+  line_kind?: InvoiceLineKind
+  crew_name?: string | null
+  formula_text?: string | null
+  discount_pct?: string | null
   is_discount: boolean
   description: string
   qty: string | null
@@ -155,6 +178,7 @@ export interface InvoiceLine {
   amount: string
   category_id: string | null
   category: { id: string; name: string } | null
+  service_date?: string | null
   sort_order: number
 }
 
@@ -166,6 +190,7 @@ export interface BankAccountSnapshot {
   account_number: string
   swift_code: string | null
   branch: string | null
+  location?: string | null
 }
 
 export interface InvoiceRevision {
@@ -183,16 +208,26 @@ export interface Invoice {
   job_order_id: string
   type: InvoiceType
   status: InvoiceStatus
-  /** Null until the first issue. */
+  /** Null until the first issue (and always null for proforma). */
   invoice_number: string | null
   revision: number
-  /** "0001/AST.INV/XI/2026-R1"; null on an unnumbered draft. */
+  /** "0001/AST.INV/XI/2026-R1"; null on an unnumbered draft or proforma. */
   display_number: string | null
   revises_invoice_id: string | null
   currency: Currency
   invoice_date: string | null
   due_date: string | null
   bank_account_id: string | null
+  less_proforma_id?: string | null
+  less_proforma?: {
+    id: string
+    invoice_number: string | null
+    revision: number
+    display_number?: string | null
+    type: InvoiceType
+    status: InvoiceStatus
+  } | null
+  advance_deduction?: string | null
   issued_at: string | null
   issued_by: number | null
   issuer?: { id: number; name: string } | null
@@ -200,10 +235,23 @@ export interface Invoice {
   voided_at: string | null
   void_reason: string | null
   notes: string | null
-  /** Two decimals, computed by the API from the lines. */
+  /** Sum of lines before advance_deduction. */
+  subtotal?: string
+  /** Two decimals, computed by the API from the lines minus advance_deduction. */
   total: string
   billed_to: string | null
-  job_order?: { id: string; jo_number: string; vessel_name: string; owner_id: string | null; owner_name: string | null; currency: Currency; status: JobOrder['status'] }
+  job_order?: {
+    id: string
+    jo_number: string
+    vessel_name: string
+    secondary_vessel_name?: string | null
+    call_type?: CallType | null
+    subject?: string | null
+    owner_id: string | null
+    owner_name: string | null
+    currency: Currency
+    status: JobOrder['status']
+  }
   /** On show, store and update; not on list rows. */
   lines?: InvoiceLine[]
   /** Show only: what was printed at issue. */
@@ -232,6 +280,7 @@ export interface BankAccount {
   account_number: string
   swift_code: string | null
   branch: string | null
+  location?: string | null
   is_default: boolean
   is_active: boolean
   /** Invoices that name this account; one that is used can only be deactivated. */
@@ -241,10 +290,13 @@ export interface BankAccount {
 /** The company printed on every invoice. Nulls when unset. */
 export interface CompanyProfile {
   name: string | null
+  tagline?: string | null
   address: string | null
   npwp: string | null
   phone: string | null
+  fax?: string | null
   email: string | null
+  website?: string | null
 }
 
 export type BillingStatus = 'not_billed' | 'partial' | 'full' | 'paid'
@@ -272,6 +324,8 @@ export interface BillingSummary {
   invoices: { id: string; display_number: string | null; type: InvoiceType; status: InvoiceStatus; revision: number; invoice_date: string | null; total: string }[]
 }
 
+export type CallType = 'in' | 'out' | 'in_out' | 'shifting'
+
 export interface JobOrder {
   id: string
   jo_number: string
@@ -283,6 +337,10 @@ export interface JobOrder {
   marketing_pic?: { id: number; name: string } | null
   ops_pic?: { id: number; name: string } | null
   vessel_name: string
+  secondary_vessel_id?: string | null
+  secondary_vessel_name?: string | null
+  call_type?: CallType | null
+  subject?: string | null
   owner_id: string | null
   owner_name: string | null
   status: 'enquiry' | 'ongoing' | 'departed' | 'lost'
@@ -292,7 +350,26 @@ export interface JobOrder {
   superintendent: string | null
   pic_internal: string | null
   notes: string | null
-  vessel?: { id: string; name: string; flag: string | null; grt: string | null }
+  vessel?: {
+    id: string
+    name: string
+    flag: string | null
+    grt: string | null
+    grt_numeric?: string | null
+    loa_meters?: string | null
+    trade_type?: VesselTradeType
+    ex_vessel_name?: string | null
+  }
+  secondary_vessel?: {
+    id: string
+    name: string
+    flag: string | null
+    grt: string | null
+    grt_numeric?: string | null
+    loa_meters?: string | null
+    trade_type?: VesselTradeType
+    ex_vessel_name?: string | null
+  } | null
   follow_ups?: FollowUp[]
   /** Job sheet items on it. Any item fixes the currency. */
   items_count?: number
@@ -302,7 +379,14 @@ export interface JobOrder {
   billing_status?: BillingStatus
 }
 
-export type ServicePricingType = 'fixed_unit' | 'cost_plus_percent' | 'ad_hoc'
+export type ServicePricingType =
+  | 'fixed_unit'
+  | 'cost_plus_percent'
+  | 'ad_hoc'
+  | 'gt_block_rate'
+  | 'fixed_plus_gt_min'
+  | 'tiered_gt_flat'
+  | 'tiered_gt_hourly'
 
 /** One entry of the service catalog. Decimals arrive as strings. */
 export interface ServiceItem {
@@ -315,6 +399,7 @@ export interface ServiceItem {
   unit: string | null
   /** Absent (not null) when the caller lacks `costs.view`. */
   default_fee_pct?: string | null
+  formula_config?: Record<string, unknown> | null
   is_active: boolean
   prices_count: number
 }
@@ -326,10 +411,11 @@ export interface ServiceItemPrice {
   client_id: string | null
   client: { id: string; name: string } | null
   currency: Currency
-  /** fixed_unit items only. */
+  /** fixed_unit and formula items. */
   unit_price: string | null
   /** cost_plus_percent items only, and absent without `costs.view`. null = the item's default fee applies. */
   fee_pct?: string | null
+  discount_pct?: string | null
   valid_from: string
   valid_to: string | null
   notes: string | null
@@ -352,6 +438,8 @@ export interface JobOrderItemAttachment {
   can_download?: boolean
 }
 
+export type HandlingFeeMode = 'inline' | 'separate_line'
+
 /**
  * One line of a job order's job sheet. Decimals arrive as strings. `cost` and `fee_pct` are absent (not null) for a
  * caller without `costs.view`; `unit_price` and `billing_amount` stay null until someone can say what they are.
@@ -369,7 +457,16 @@ export interface JobOrderItem {
   qty: string
   unit_price: string | null
   cost?: string | null
+  cost_currency?: string | null
+  cost_original?: string | null
+  exchange_rate?: string | null
   fee_pct?: string | null
+  discount_pct?: string | null
+  handling_fee_mode?: HandlingFeeMode
+  crew_name?: string | null
+  dock_days_excluded?: number
+  formula_params?: Record<string, unknown> | null
+  formula_text?: string | null
   billing_amount: string | null
   /** True while `billing_amount` is a typed amount that no other change recomputes. */
   billing_overridden: boolean
@@ -397,6 +494,11 @@ export interface PriceQuote {
   unit_price: string | null
   /** Absent without `costs.view`. */
   fee_pct?: string | null
+  discount_pct?: string | null
+  resolved_gt?: string | null
+  trade_type?: VesselTradeType
+  billing_amount?: string | null
+  formula_text?: string | null
 }
 
 export interface ReferenceRow {

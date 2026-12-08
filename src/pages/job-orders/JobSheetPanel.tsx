@@ -4,7 +4,9 @@
  * @description Panel daftar item pekerjaan & biaya (Job Sheet) untuk satu Job
  *              Order, mendukung visibilitas berbasis kapabilitas (`costs.view`,
  *              `jobitems.create`, `jobitems.price`, `attachments.manage`), tampilan
- *              tabel penuh di desktop serta kartu bertumpuk di mobile.
+ *              tabel penuh di desktop serta kartu bertumpuk di mobile, plus
+ *              informasi kru, rumus tarif maritim, diskon item, FX biaya, dan
+ *              mode handling fee terpisah.
  *
  * ALUR KERJA (JOB SHEET FLOW):
  * 1. Memuat daftar item job sheet dan metadata total dari `GET /job-orders/{id}/items`.
@@ -110,7 +112,8 @@ export default function JobSheetPanel({
   jobOrder: Pick<JobOrder, 'id' | 'currency' | 'status'>
 }) {
   // --- A. State, Kapabilitas & Query Data ---
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const isId = i18n.language?.startsWith('id')
   const qc = useQueryClient()
   const canAdd = useCan('jobitems.create')
   const canPrice = useCan('jobitems.price')
@@ -246,12 +249,13 @@ export default function JobSheetPanel({
               const why = item.price_override_reason
               const marked =
                 item.billing_overridden || (item.price_source === 'manual' && !!why)
+              const hasDiscount = item.discount_pct != null && Number(item.discount_pct) > 0
               return (
                 <TableRow key={item.id} data-testid="job-sheet-row">
                   <TableCell className="whitespace-nowrap font-mono text-xs">
                     {formatDate(item.service_date)}
                   </TableCell>
-                  <TableCell className="min-w-48 max-w-72">
+                  <TableCell className="min-w-48 max-w-80">
                     <div className="font-medium">{item.description}</div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                       {item.service_item && (
@@ -260,7 +264,27 @@ export default function JobSheetPanel({
                       <Badge variant="outline" className="rounded-full px-1.5 py-0 font-normal">
                         {t(`jobSheet.source.${item.source}`)}
                       </Badge>
+                      {item.crew_name && (
+                        <Badge variant="secondary" className="rounded-full px-1.5 py-0 font-normal">
+                          {t('invoices.crewTag', { name: item.crew_name })}
+                        </Badge>
+                      )}
+                      {hasDiscount && (
+                        <Badge variant="outline" className="rounded-full px-1.5 py-0 font-normal">
+                          {t('invoices.discountPctTag', { pct: item.discount_pct })}
+                        </Badge>
+                      )}
+                      {item.handling_fee_mode === 'separate_line' && (
+                        <Badge variant="outline" className="rounded-full px-1.5 py-0 font-normal">
+                          {isId ? 'Handling terpisah' : 'Separate handling'}
+                        </Badge>
+                      )}
                     </div>
+                    {item.formula_text && (
+                      <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+                        {item.formula_text}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell>{item.category?.name ?? '—'}</TableCell>
                   <TableCell className="whitespace-nowrap text-right font-mono text-xs tabular-nums">
@@ -276,7 +300,15 @@ export default function JobSheetPanel({
                   </TableCell>
                   {canSeeCost && (
                     <TableCell className="text-right font-mono text-xs tabular-nums">
-                      {formatAmount(item.cost)}
+                      <div>{formatAmount(item.cost)}</div>
+                      {item.cost_original != null &&
+                        item.cost_currency &&
+                        item.cost_currency !== jobOrder.currency && (
+                          <div className="text-[10px] text-muted-foreground">
+                            {item.cost_currency} {formatAmount(item.cost_original)}
+                            {item.exchange_rate ? ` / ${item.exchange_rate}` : ''}
+                          </div>
+                        )}
                     </TableCell>
                   )}
                   {canSeeCost && (
@@ -403,6 +435,7 @@ export default function JobSheetPanel({
             const why = item.price_override_reason
             const marked =
               item.billing_overridden || (item.price_source === 'manual' && !!why)
+            const hasDiscount = item.discount_pct != null && Number(item.discount_pct) > 0
             return (
               <div
                 key={item.id}
@@ -420,7 +453,22 @@ export default function JobSheetPanel({
                       <Badge variant="outline" className="rounded-full px-1.5 py-0 font-normal">
                         {t(`jobSheet.source.${item.source}`)}
                       </Badge>
+                      {item.crew_name && (
+                        <Badge variant="secondary" className="rounded-full px-1.5 py-0 font-normal">
+                          {t('invoices.crewTag', { name: item.crew_name })}
+                        </Badge>
+                      )}
+                      {hasDiscount && (
+                        <Badge variant="outline" className="rounded-full px-1.5 py-0 font-normal">
+                          {t('invoices.discountPctTag', { pct: item.discount_pct })}
+                        </Badge>
+                      )}
                     </div>
+                    {item.formula_text && (
+                      <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+                        {item.formula_text}
+                      </div>
+                    )}
                   </div>
 
                   <DropdownMenu>
@@ -476,7 +524,17 @@ export default function JobSheetPanel({
                   {canSeeCost && (
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-muted-foreground">{t('jobSheet.col.cost')}</span>
-                      <span className="font-mono tabular-nums">{formatAmount(item.cost)}</span>
+                      <span className="text-right font-mono tabular-nums">
+                        {formatAmount(item.cost)}
+                        {item.cost_original != null &&
+                          item.cost_currency &&
+                          item.cost_currency !== jobOrder.currency && (
+                            <span className="block text-[10px] text-muted-foreground">
+                              {item.cost_currency} {formatAmount(item.cost_original)}
+                              {item.exchange_rate ? ` / ${item.exchange_rate}` : ''}
+                            </span>
+                          )}
+                      </span>
                     </div>
                   )}
                   <div className="flex items-center justify-between gap-2">

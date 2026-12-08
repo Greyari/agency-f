@@ -3,14 +3,15 @@
  * @file ClientsPage.tsx
  * @description Halaman direktori Klien / Principal pemilik kapal lengkap dengan
  *              pencarian, paginasi server-side, tabel responsif (`<ResponsiveTable>`),
- *              Right Slide-over Detail Sheet, modal Tambah/Ubah, dan konfirmasi hapus.
+ *              Right Slide-over Detail Sheet, modal Tambah/Ubah (termasuk fax,
+ *              website, dan diskon kontrak default), serta konfirmasi hapus.
  *
  * ALUR KERJA (CLIENTS CRUD FLOW):
  * 1. Memuat daftar klien terpaginasi dari `GET /clients` dengan filter pencarian.
  * 2. Merender tabel full-width di desktop dan kartu bertumpuk di mobile via
  *    `<ResponsiveTable>` lengkap dengan aksi Lihat Rincian, Ubah, dan Hapus.
  * 3. Membuka Right Slide-over `<Sheet>` saat baris/ikon detail diklik untuk
- *    menampilkan detail kontak, alamat penagihan, dan termin pembayaran.
+ *    menampilkan detail kontak, fax, website, diskon default, dan termin pembayaran.
  * 4. Menangani pembuatan/pembaruan klien melalui `<Dialog dirty={dirty}>`
  *    serta validasi field-level dari server (`getFieldErrors`).
  * ============================================================================
@@ -25,11 +26,14 @@ import {
   CalendarClock,
   Coins,
   Eye,
+  Globe,
   Mail,
   MapPin,
   Pencil,
+  Percent,
   Phone,
   Plus,
+  Printer,
   Search,
   Trash2,
   User,
@@ -99,10 +103,13 @@ type Form = {
   contactName: string
   contactEmail: string
   contactPhone: string
+  fax: string
+  website: string
   billingAddress: string
   isActive: boolean
   defaultCurrency: Currency
   paymentTermsDays: string
+  defaultDiscountPct: string
 }
 
 const emptyForm: Form = {
@@ -111,10 +118,13 @@ const emptyForm: Form = {
   contactName: '',
   contactEmail: '',
   contactPhone: '',
+  fax: '',
+  website: '',
   billingAddress: '',
   isActive: true,
   defaultCurrency: 'USD',
   paymentTermsDays: '',
+  defaultDiscountPct: '',
 }
 
 // ============================================================================
@@ -167,11 +177,17 @@ export default function ClientsPage() {
         contactName: form.contactName,
         contactEmail: form.contactEmail,
         contactPhone: form.contactPhone,
+        fax: form.fax,
+        website: form.website,
         billingAddress: form.billingAddress,
         isActive: form.isActive,
         defaultCurrency: form.defaultCurrency,
         paymentTermsDays:
           form.paymentTermsDays === '' ? null : Number(form.paymentTermsDays),
+        defaultDiscountPct:
+          form.defaultDiscountPct.trim() === ''
+            ? null
+            : form.defaultDiscountPct.trim(),
       }
       return editing
         ? api.put(`/clients/${editing.id}`, body)
@@ -219,11 +235,15 @@ export default function ClientsPage() {
       contactName: c.contact_name ?? '',
       contactEmail: c.contact_email ?? '',
       contactPhone: c.contact_phone ?? '',
+      fax: c.fax ?? '',
+      website: c.website ?? '',
       billingAddress: c.billing_address ?? '',
       isActive: c.is_active,
       defaultCurrency: c.default_currency ?? 'USD',
       paymentTermsDays:
         c.payment_terms_days == null ? '' : String(c.payment_terms_days),
+      defaultDiscountPct:
+        c.default_discount_pct == null ? '' : String(c.default_discount_pct),
     })
     setDialogOpen(true)
   }
@@ -474,11 +494,43 @@ export default function ClientsPage() {
 
                   <div className="flex items-center justify-between gap-3 border-b border-border/60 pb-2">
                     <span className="flex items-center gap-1.5 text-muted-foreground">
+                      <Printer className="h-3.5 w-3.5" />
+                      {t('settings.billing.fax')}
+                    </span>
+                    <span className="font-mono font-medium text-foreground">
+                      {detailTarget.fax ?? '—'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 border-b border-border/60 pb-2">
+                    <span className="flex items-center gap-1.5 text-muted-foreground">
+                      <Globe className="h-3.5 w-3.5" />
+                      {t('settings.billing.website')}
+                    </span>
+                    <span className="truncate text-right font-medium text-foreground">
+                      {detailTarget.website ?? '—'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 border-b border-border/60 pb-2">
+                    <span className="flex items-center gap-1.5 text-muted-foreground">
                       <Coins className="h-3.5 w-3.5" />
                       {t('clients.defaultCurrency')}
                     </span>
                     <span className="font-mono font-semibold text-gold-text">
                       {detailTarget.default_currency ?? 'USD'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 border-b border-border/60 pb-2">
+                    <span className="flex items-center gap-1.5 text-muted-foreground">
+                      <Percent className="h-3.5 w-3.5" />
+                      {isId ? 'Diskon Default (%)' : 'Default Discount (%)'}
+                    </span>
+                    <span className="font-mono font-medium text-foreground tabular-nums">
+                      {detailTarget.default_discount_pct != null
+                        ? `${detailTarget.default_discount_pct}%`
+                        : '—'}
                     </span>
                   </div>
 
@@ -593,6 +645,31 @@ export default function ClientsPage() {
                 <FieldError message={fieldErrors.contactPhone} />
               </div>
             </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-2">
+                <Label htmlFor="client-fax">{t('settings.billing.fax')}</Label>
+                <Input
+                  id="client-fax"
+                  maxLength={64}
+                  aria-invalid={!!fieldErrors.fax}
+                  value={form.fax}
+                  onChange={(e) => setForm((f) => ({ ...f, fax: e.target.value }))}
+                />
+                <FieldError message={fieldErrors.fax} />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="client-website">{t('settings.billing.website')}</Label>
+                <Input
+                  id="client-website"
+                  maxLength={255}
+                  placeholder="www.example.com"
+                  aria-invalid={!!fieldErrors.website}
+                  value={form.website}
+                  onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))}
+                />
+                <FieldError message={fieldErrors.website} />
+              </div>
+            </div>
             <div className="grid gap-2">
               <Label htmlFor="client-contact-email">{t('clients.contactEmail')}</Label>
               <Input
@@ -613,7 +690,7 @@ export default function ClientsPage() {
                 onChange={(e) => setForm((f) => ({ ...f, billingAddress: e.target.value }))}
               />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-3">
               <div className="grid gap-2">
                 <Label htmlFor="client-default-currency">{t('clients.defaultCurrency')}</Label>
                 <Select
@@ -650,6 +727,26 @@ export default function ClientsPage() {
                   aria-invalid={!!fieldErrors.paymentTermsDays}
                 />
                 <FieldError message={fieldErrors.paymentTermsDays} />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="client-default-discount">
+                  {isId ? 'Diskon Default (%)' : 'Default Discount (%)'}
+                </Label>
+                <Input
+                  id="client-default-discount"
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={form.defaultDiscountPct}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, defaultDiscountPct: e.target.value }))
+                  }
+                  aria-invalid={!!fieldErrors.defaultDiscountPct}
+                />
+                <FieldError message={fieldErrors.defaultDiscountPct} />
               </div>
             </div>
             {editing && (

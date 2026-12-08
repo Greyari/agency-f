@@ -19,8 +19,9 @@ import { useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Download, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { api } from '@/api/client'
+import { downloadFile } from '@/lib/download'
 import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useDirty } from '@/hooks/use-dirty'
@@ -64,7 +65,15 @@ import CatalogPricesDialog from './CatalogPricesDialog'
 // 1. DEFINISI TIPE DATA & KONSTANTA (TYPES & CONSTANTS)
 // ============================================================================
 
-const PRICING_TYPES: ServicePricingType[] = ['fixed_unit', 'cost_plus_percent', 'ad_hoc']
+const PRICING_TYPES: ServicePricingType[] = [
+  'fixed_unit',
+  'cost_plus_percent',
+  'ad_hoc',
+  'gt_block_rate',
+  'fixed_plus_gt_min',
+  'tiered_gt_flat',
+  'tiered_gt_hourly',
+]
 
 /**
  * Struktur state form tambah/edit item katalog layanan.
@@ -114,7 +123,19 @@ export default function CatalogPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [deleteTarget, setDeleteTarget] = useState<ServiceItem | null>(null)
   const [pricesFor, setPricesFor] = useState<ServiceItem | null>(null)
+  const [quotationBusy, setQuotationBusy] = useState(false)
   const dirty = useDirty(dialogOpen, form)
+
+  const downloadQuotation = async () => {
+    setQuotationBusy(true)
+    try {
+      await downloadFile('/quotation/pdf', 'AST-General-Quotation.pdf')
+    } catch {
+      toast.error(t('reference.catalog.quotationFailed'))
+    } finally {
+      setQuotationBusy(false)
+    }
+  }
 
   // --- B. Pengambilan Data & Mutasi CRUD ---
   // [Tahap 1] Muat daftar item layanan & kategori
@@ -310,16 +331,29 @@ export default function CatalogPage() {
           <h1 className="text-2xl font-bold tracking-tight">{t('reference.serviceItems')}</h1>
           <p className="text-sm text-muted-foreground">{t('reference.catalog.subtitle')}</p>
         </div>
-        {canManage && (
+        <div className="flex flex-wrap items-center gap-2">
           <Button
+            type="button"
+            variant="outline"
             size="sm"
-            className="h-9 rounded-full px-4 gap-1.5 self-start sm:self-auto shadow-2xs"
-            onClick={openCreate}
+            className="h-9 rounded-full px-4 gap-1.5"
+            disabled={quotationBusy}
+            onClick={() => void downloadQuotation()}
           >
-            <Plus className="size-4" />
-            {t('reference.catalog.addItem')}
+            <Download className="size-4" />
+            {quotationBusy ? t('invoices.downloading') : t('reference.catalog.downloadQuotation')}
           </Button>
-        )}
+          {canManage && (
+            <Button
+              size="sm"
+              className="h-9 rounded-full px-4 gap-1.5 shadow-2xs"
+              onClick={openCreate}
+            >
+              <Plus className="size-4" />
+              {t('reference.catalog.addItem')}
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Bar Filter & Pencarian */}

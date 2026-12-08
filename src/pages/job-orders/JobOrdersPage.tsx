@@ -3,8 +3,9 @@
  * @file JobOrdersPage.tsx
  * @description Halaman papan operasional Job Order dengan tab status lifecycle
  *              (`enquiry`, `ongoing`, `departed`, `lost`), pencarian, tabel
- *              responsif (`<ResponsiveTable>`), modal detail & follow-up, serta
- *              formulir Tambah/Ubah Job Order.
+ *              responsif (`<ResponsiveTable>`), dukungan kapal kedua / tongkang
+ *              (`secondary_vessel_id`), jenis call (`call_type`), subjek otomatis
+ *              (`subject`), modal detail & follow-up, serta formulir Tambah/Ubah.
  *
  * ALUR KERJA (JOB ORDERS BOARD FLOW):
  * 1. Membaca parameter status dari URL (`?status=...`) dan memuat daftar job order
@@ -12,13 +13,14 @@
  * 2. Merender tab filter status + bilah pencarian pill dan `<ResponsiveTable>`
  *    (tabel penuh di desktop, kartu bertumpuk di mobile).
  * 3. Mengelola pembuatan/pembaruan job order lewat `<Dialog dirty={dirty}>`
- *    dengan penguncian mata uang otomatis bila sudah memiliki item/invoice.
+ *    dengan selector kapal kedua/tongkang, `call_type`, pratinjau `subject`
+ *    otomatis, serta penguncian mata uang bila sudah memiliki item/invoice.
  * 4. Mengelola transisi status kapal (`ongoing`, `departed`, `lost`) dan catatan
  *    tindak lanjut (`follow-ups`) melalui modal detail.
  * ============================================================================
  */
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -44,7 +46,7 @@ import { picNames } from '@/lib/jobOrders'
 import { clientLookup, picLookup } from '@/lib/lookups'
 import { useDirty } from '@/hooks/use-dirty'
 import { useCan } from '@/store/auth'
-import type { JobOrder, Paginated } from '@/types'
+import type { AgencyVessel, CallType, JobOrder, Paginated } from '@/types'
 import BillingStatusBadge from '@/components/BillingStatusBadge'
 import ResponsiveTable, {
   type RowAction,
@@ -92,10 +94,37 @@ import { Textarea } from '@/components/ui/textarea'
 // Module-level so the option source keeps one identity across renders.
 const activeClientLookup = clientLookup(true)
 
+const CALL_TYPES: CallType[] = ['in', 'out', 'in_out', 'shifting']
+
+const CALL_TYPE_LABELS: Record<CallType, string> = {
+  in: 'In',
+  out: 'Out',
+  in_out: 'In & Out',
+  shifting: 'Shifting',
+}
+
+/** Menyusun pratinjau `subject` otomatis yang identik dengan `JobOrder::composeSubject()`. */
+function composeAutoSubject(
+  vesselName: string,
+  secondaryVesselName: string,
+  callType: CallType | '',
+): string {
+  const primary = vesselName.trim()
+  if (!primary) return ''
+  const secondary = secondaryVesselName.trim()
+  const base = secondary ? `${primary} / ${secondary}` : primary
+  const label = callType ? CALL_TYPE_LABELS[callType] : ''
+  return label ? `${base} (${label})` : base
+}
+
 type Form = {
   vesselName: string
   flag: string
   grt: string
+  secondaryVesselId: string
+  secondaryVesselName: string
+  callType: CallType | ''
+  subject: string
   ownerId: string
   ownerName: string
   eta: string
@@ -114,6 +143,10 @@ const emptyForm: Form = {
   vesselName: '',
   flag: '',
   grt: '',
+  secondaryVesselId: '',
+  secondaryVesselName: '',
+  callType: '',
+  subject: '',
   ownerId: '',
   ownerName: '',
   eta: '',
@@ -135,6 +168,10 @@ const toPayload = (f: Form) => ({
   vesselName: f.vesselName,
   flag: f.flag,
   grt: f.grt,
+  secondaryVesselId: f.secondaryVesselId || null,
+  secondaryVesselName: f.secondaryVesselName.trim() || null,
+  callType: f.callType || null,
+  subject: f.subject.trim() || null,
   ownerId: f.ownerId,
   ownerName: f.ownerName,
   eta: f.eta,
@@ -155,11 +192,12 @@ const toPayload = (f: Form) => ({
 
 /**
  * Mengelola papan operasional job order, filter status, pencatatan tindak lanjut,
- * serta form pembuatan/pembaruan panggilan kapal.
+ * serta form pembuatan/pembaruan panggilan kapal & tongkang.
  */
 export default function JobOrdersPage() {
   // --- A. State, Kapabilitas & Query Data ---
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const isId = i18n.language?.startsWith('id')
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [params] = useSearchParams()
@@ -196,13 +234,43 @@ export default function JobOrdersPage() {
   })
   const rows = data?.data ?? []
 
+  // [Tahap 2] Muat daftar kapal aktif untuk pemilih tongkang / kapal kedua saat modal terbuka
+  const {
+    data: vessels = [],
+    isLoading: vesselsLoading,
+    isError: vesselsError,
+    refetch: refetchVessels,
+  } = useQuery({
+    queryKey: ['vessels', 'active-options'],
+    enabled: dialogOpen,
+    queryFn: async () =>
+      (await api.get<{ data: AgencyVessel[] }>('/vessels', { params: { activeOnly: 1 } }))
+        .data.data,
+  })
+
+  const vesselOptions = useMemo(
+    () =>
+      vessels.map((v) => ({
+        value: v.id,
+        label: v.name,
+        description: [
+          v.flag,
+          v.grt ? `GRT ${v.grt}` : null,
+          v.trade_type === 'domestic' ? 'Domestic' : null,
+        ]
+          .filter(Boolean)
+          .join(' · ') || undefined,
+      })),
+    [vessels],
+  )
+
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['job-orders'] })
     void qc.invalidateQueries({ queryKey: ['dashboard'] })
   }
 
   // --- B. Mutasi CRUD, Status Lifecycle & Follow-up ---
-  // [Tahap 2] Simpan job order baru atau perubahan (status berubah lewat tombol lifecycle khusus)
+  // [Tahap 3] Simpan job order baru atau perubahan (status berubah lewat tombol lifecycle khusus)
   const save = useMutation({
     mutationFn: async () => {
       if (editing) {
@@ -224,7 +292,7 @@ export default function JobOrdersPage() {
     },
   })
 
-  // [Tahap 3] Hapus job order jika belum memiliki item job sheet atau invoice
+  // [Tahap 4] Hapus job order jika belum memiliki item job sheet atau invoice
   const destroy = useMutation({
     mutationFn: (call: JobOrder) => api.delete(`/job-orders/${call.id}`),
     onSuccess: () => {
@@ -257,6 +325,10 @@ export default function JobOrdersPage() {
       vesselName: c.vessel_name,
       flag: c.vessel?.flag ?? '',
       grt: c.vessel?.grt ?? '',
+      secondaryVesselId: c.secondary_vessel_id ?? '',
+      secondaryVesselName: c.secondary_vessel_name ?? c.secondary_vessel?.name ?? '',
+      callType: c.call_type ?? '',
+      subject: c.subject ?? '',
       ownerId: c.owner_id ?? '',
       ownerName: c.owner_name ?? '',
       eta: c.eta ?? '',
@@ -302,6 +374,12 @@ export default function JobOrdersPage() {
   // The builder needs the job sheet, which the job order's own page shows: open it there with the builder up.
   const goCreateInvoice = (call: JobOrder) => navigate(`/job-orders/${call.id}?newInvoice=1`)
 
+  const autoSubjectPreview = composeAutoSubject(
+    form.vesselName,
+    form.secondaryVesselName,
+    form.callType,
+  )
+
   // --- C. Definisi Kolom & Aksi ResponsiveTable ---
   const columns: TableColumn<JobOrder>[] = [
     {
@@ -322,14 +400,26 @@ export default function JobOrdersPage() {
       key: 'vessel',
       header: t('board.vessel'),
       render: (c) => (
-        <span className="font-medium text-foreground">
-          {c.vessel_name}
-          {c.vessel?.flag && (
-            <span className="ml-1 text-xs text-muted-foreground">({c.vessel.flag})</span>
+        <div>
+          <div className="font-medium text-foreground">
+            {c.vessel_name}
+            {c.vessel?.flag && (
+              <span className="ml-1 text-xs text-muted-foreground">({c.vessel.flag})</span>
+            )}
+          </div>
+          {(c.secondary_vessel_name || c.call_type) && (
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              {c.secondary_vessel_name && <span>/ {c.secondary_vessel_name}</span>}
+              {c.call_type && (
+                <Badge variant="outline" className="rounded-full px-1.5 py-0 text-[10px]">
+                  {CALL_TYPE_LABELS[c.call_type]}
+                </Badge>
+              )}
+            </div>
           )}
-        </span>
+        </div>
       ),
-      title: (c) => c.vessel_name,
+      title: (c) => c.subject ?? c.vessel_name,
     },
     {
       key: 'client',
@@ -534,6 +624,83 @@ export default function JobOrdersPage() {
                 onChange={(e) => setForm((f) => ({ ...f, grt: e.target.value }))}
               />
             </div>
+
+            {/* Pasangan Tug + Barge, Jenis Call & Subjek Otomatis */}
+            <div className="grid gap-2">
+              <Label>
+                {isId ? 'Tongkang / Kapal Kedua (Towed Barge)' : 'Towed Barge / Secondary Vessel'}
+              </Label>
+              <SearchableSelect
+                aria-label={
+                  isId ? 'Tongkang / Kapal Kedua' : 'Towed Barge / Secondary Vessel'
+                }
+                placeholder={isId ? 'Opsional — pilih tongkang…' : 'Optional — select barge…'}
+                clearable
+                options={vesselOptions}
+                isLoading={vesselsLoading}
+                isError={vesselsError}
+                onRetry={() => void refetchVessels()}
+                value={form.secondaryVesselId || null}
+                onChange={(v, option) =>
+                  setForm((f) => ({
+                    ...f,
+                    secondaryVesselId: v ?? '',
+                    secondaryVesselName: option?.label ?? '',
+                  }))
+                }
+              />
+              <FieldError message={fieldErrors.secondaryVesselId} />
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="jo-call-type">
+                {isId ? 'Jenis Pergerakan (Call Type)' : 'Call Movement Type'}
+              </Label>
+              <Select
+                value={form.callType || '__none__'}
+                onValueChange={(v) =>
+                  setForm((f) => ({
+                    ...f,
+                    callType: v === '__none__' ? '' : (v as CallType),
+                  }))
+                }
+              >
+                <SelectTrigger id="jo-call-type" aria-label="Call Movement Type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">—</SelectItem>
+                  {CALL_TYPES.map((ct) => (
+                    <SelectItem key={ct} value={ct}>
+                      {CALL_TYPE_LABELS[ct]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FieldError message={fieldErrors.callType} />
+            </div>
+
+            <div className="grid gap-2 sm:col-span-2">
+              <Label htmlFor="jo-subject">{t('invoices.subject')}</Label>
+              <Input
+                id="jo-subject"
+                maxLength={255}
+                placeholder={
+                  autoSubjectPreview ||
+                  (isId ? 'Terisi otomatis dari kapal & call type' : 'Auto-composed from vessel & call type')
+                }
+                value={form.subject}
+                onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))}
+              />
+              {!form.subject && autoSubjectPreview && (
+                <p className="text-xs text-muted-foreground">
+                  {isId ? 'Pratinjau otomatis:' : 'Auto preview:'}{' '}
+                  <span className="font-medium text-foreground">{autoSubjectPreview}</span>
+                </p>
+              )}
+              <FieldError message={fieldErrors.subject} />
+            </div>
+
             <div className="grid gap-2">
               <Label>{t('board.eta')}</Label>
               <Input
@@ -672,11 +839,19 @@ export default function JobOrdersPage() {
         <DialogContent className="max-h-[92svh] overflow-y-auto rounded-2xl sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle className="flex flex-wrap items-center gap-2">
-              {detail ? `${detail.jo_number} · ${detail.vessel_name}` : ''}
+              <span>
+                {detail ? `${detail.jo_number} · ${detail.subject || detail.vessel_name}` : ''}
+              </span>
+              {detail?.call_type && (
+                <Badge variant="outline" className="rounded-full text-xs">
+                  {CALL_TYPE_LABELS[detail.call_type]}
+                </Badge>
+              )}
             </DialogTitle>
             <DialogDescription>
               {detail?.owner_name ?? '—'} · {t('board.eta')} {formatDate(detail?.eta)} ·{' '}
               {detail?.location ?? '—'} · {t('board.pic')} {detail ? picNames(detail) : '—'}
+              {detail?.secondary_vessel_name ? ` · Barge: ${detail.secondary_vessel_name}` : ''}
               <br />
               {t('board.ata')} {formatDateTime(detail?.ata)} · {t('board.atd')}{' '}
               {formatDateTime(detail?.atd)} · {detail?.currency}

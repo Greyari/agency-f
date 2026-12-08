@@ -1,7 +1,8 @@
 /**
  * ============================================================================
  * @file JobOrderDetailPage.tsx
- * @description Halaman rincian satu Job Order yang memuat ringkasan kapal,
+ * @description Halaman rincian satu Job Order yang memuat ringkasan kapal
+ *              utama & tongkang (`secondary_vessel`), `call_type`, `subject`,
  *              panel lembaran kerja (`JobSheetPanel`), dan kartu ringkasan
  *              penagihan (`JobOrderBillingCard`).
  *
@@ -21,7 +22,7 @@ import { ArrowLeft } from 'lucide-react'
 import { api } from '@/api/client'
 import { formatDate, formatDateTime } from '@/lib/format'
 import { picNames } from '@/lib/jobOrders'
-import type { JobOrder } from '@/types'
+import type { CallType, JobOrder } from '@/types'
 import { Badge } from '@/components/ui/badge'
 import { QueryError } from '@/components/ui/query-error'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -41,6 +42,13 @@ const STATUS_VARIANT: Record<
   ongoing: 'default',
   departed: 'secondary',
   lost: 'destructive',
+}
+
+const CALL_TYPE_LABELS: Record<CallType, string> = {
+  in: 'In',
+  out: 'Out',
+  in_out: 'In & Out',
+  shifting: 'Shifting',
 }
 
 const isNotFound = (error: unknown) =>
@@ -66,7 +74,8 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
  */
 export default function JobOrderDetailPage() {
   // --- A. Parameter & Pengambilan Data ---
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const isId = i18n.language?.startsWith('id')
   const { id = '' } = useParams<{ id: string }>()
 
   // [Tahap 1] Muat detail Job Order dari API
@@ -133,10 +142,28 @@ export default function JobOrderDetailPage() {
               >
                 {t(`board.${jobOrder.status}`)}
               </Badge>
+              {jobOrder.call_type && (
+                <Badge
+                  variant="outline"
+                  className="rounded-full px-3 py-0.5 text-xs font-medium"
+                >
+                  {CALL_TYPE_LABELS[jobOrder.call_type]}
+                </Badge>
+              )}
             </div>
 
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-xl border border-border/70 bg-muted/30 p-4 sm:grid-cols-3 lg:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-xl border border-border/70 bg-muted/30 p-4 sm:grid-cols-3 lg:grid-cols-5">
               <Fact label={t('board.client')}>{jobOrder.owner_name ?? '—'}</Fact>
+              <Fact label={t('invoices.subject')}>{jobOrder.subject ?? '—'}</Fact>
+              <Fact label={isId ? 'Tongkang / Kapal Kedua' : 'Towed Barge'}>
+                {jobOrder.secondary_vessel_name
+                  ? `${jobOrder.secondary_vessel_name}${
+                      jobOrder.secondary_vessel?.grt
+                        ? ` (GRT ${jobOrder.secondary_vessel.grt})`
+                        : ''
+                    }`
+                  : '—'}
+              </Fact>
               <Fact label={t('board.location')}>{jobOrder.location ?? '—'}</Fact>
               <Fact label={t('board.pic')}>{picNames(jobOrder)}</Fact>
               <Fact label={t('board.currency')}>

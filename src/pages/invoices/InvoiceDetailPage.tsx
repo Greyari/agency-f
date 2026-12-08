@@ -1,25 +1,31 @@
 /**
  * ============================================================================
  * @file InvoiceDetailPage.tsx
- * @description Halaman rincian satu invoice: baris item & total tagihan,
- *              informasi rekening tujuan, riwayat revisi nomor, log aktivitas,
- *              serta aksi siklus hidup (Edit, Issue, Mark Paid, Revise, PDF, Delete).
+ * @description Halaman rincian satu invoice mengikuti format resmi PT. AST:
+ *              dukungan `PROFORMA INVOICE` vs `INVOICE`, tabel 4 kolom hierarkis
+ *              (`No. | Date | Description | Amount (CCY)` dengan `formula_text`,
+ *              `handling_fee`, `discount_pct`, `crew_name`), `Subtotal` /
+ *              `Less: Advance / Proforma` / `GRAND TOTAL`, blok rekening tujuan
+ *              (`Beneficiary / Bank / Location / Account No. / Currency / Bank Swift Code`),
+ *              riwayat revisi nomor, log aktivitas, serta aksi siklus hidup invoice.
  *
  * ALUR KERJA (CODE FLOW):
  * 1. Pengambilan Data: Memuat detail invoice via `GET /invoices/{id}` (tanpa
  *    retry untuk HTTP 404 agar langsung menampilkan `NotFoundPage`).
- * 2. Tab Rincian & Aktivitas: Menampilkan tabel baris responsif (`LinesTable`),
- *    kartu rekening pembayaran, catatan, dan riwayat revisi atau log aktivitas.
+ * 2. Tab Rincian & Aktivitas: Menampilkan tabel baris responsif (`LinesTable`
+ *    4 kolom pada desktop, kartu bertumpuk bersih pada mobile), subtotal/advance/
+ *    grand total, kartu rekening AST, catatan, dan riwayat revisi / aktivitas.
  * 3. Dialog Aksi: Membuka modal sesuai status & izin (`InvoiceBuilderDialog`,
  *    `IssueDialog`, `MarkPaidDialog`, `ReviseDialog`, `DeleteInvoiceDialog`).
  * ============================================================================
  */
 
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import axios from 'axios'
+import { format, isValid, parseISO } from 'date-fns'
 import {
   ArrowLeft,
   CircleCheck,
@@ -30,15 +36,9 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { api } from '@/api/client'
-import {
-  formatAmount,
-  formatCurrencyAmount,
-  formatDate,
-  formatDateTime,
-  formatQty,
-} from '@/lib/format'
+import { formatAmount, formatCurrencyAmount, formatDate, formatDateTime } from '@/lib/format'
 import { invoiceStatusVariant } from '@/lib/invoices'
-import { multipliesToAmount } from '@/lib/money'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { useCan } from '@/store/auth'
 import type { AuditChange, Invoice, InvoiceActivity, InvoiceLine } from '@/types'
 import ResponsiveTable, { type TableColumn } from '@/components/ResponsiveTable'
@@ -60,7 +60,7 @@ import {
 import InvoiceBuilderDialog from './InvoiceBuilderDialog'
 
 // ============================================================================
-// 1. DEFINISI TIPE DATA & KONSTANTA (TYPES & CONSTANTS)
+// 1. DEFINISI TIPE DATA & HELPER (TYPES & HELPERS)
 // ============================================================================
 
 type DialogKind = 'edit' | 'issue' | 'pay' | 'revise' | 'delete' | null
@@ -77,6 +77,27 @@ const isNotFound = (error: unknown) =>
 const changeValue = (value: unknown) => {
   if (value === null || value === undefined || value === '') return '—'
   return typeof value === 'object' ? JSON.stringify(value) : String(value)
+}
+
+/**
+ * Memformat tanggal layanan baris invoice ke format AST (`dd.MM.yyyy`, mis. `06.04.2026`).
+ */
+function formatDotDate(value?: string | null): string {
+  if (!value) return '—'
+  const parsed = parseISO(value)
+  return isValid(parsed) ? format(parsed, 'dd.MM.yyyy') : '—'
+}
+
+/**
+ * Menentukan apakah baris merupakan baris anak hierarkis (`sub_item`, `handling_fee`, `note`, atau punya induk).
+ */
+function isChildLine(line: InvoiceLine): boolean {
+  return (
+    !!line.parent_line_id ||
+    line.line_kind === 'sub_item' ||
+    line.line_kind === 'handling_fee' ||
+    line.line_kind === 'note'
+  )
 }
 
 // ============================================================================
@@ -148,63 +169,157 @@ function ActivityFeed({ invoiceId }: { invoiceId: string }) {
 }
 
 /**
- * Tabel responsif baris tagihan & diskon pada satu invoice.
+ * Tabel responsif baris invoice berformat AST (`No. | Date | Description | Amount (CCY)`).
+ * Mendukung baris hierarkis (`group_header`, `sub_item`, `handling_fee`, `note`),
+ * metadata `crew_name`, `discount_pct`, dan `formula_text`.
  */
 function LinesTable({ invoice }: { invoice: Invoice }) {
   const { t } = useTranslation()
-  const lines = invoice.lines ?? []
+  const isMobile = useIsMobile()
+  const lines = useMemo(() => invoice.lines ?? [], [invoice.lines])
 
-  const columns: TableColumn<InvoiceLine>[] = [
-    {
-      key: 'description',
-      header: t('invoices.description'),
-      className: 'min-w-48 max-w-96',
-      render: (line) => (
-        <div>
-          <div className="whitespace-pre-wrap break-words font-medium">{line.description}</div>
+  // Penomoran berurutan hanya untuk baris level induk (child line memakai indentasi).
+  const rowNumber = useMemo(() => {
+    const map = new Map<string, number>()
+    let num = 0
+    for (const l of lines) {
+      if (!isChildLine(l)) {
+        num += 1
+        map.set(l.id, num)
+      }
+    }
+    return map
+  }, [lines])
+
+  const renderDescription = (line: InvoiceLine, showIndexPrefix = false) => {
+    const child = isChildLine(line)
+    const num = rowNumber.get(line.id)
+    const isHeader = line.line_kind === 'group_header'
+    const isHandling = line.line_kind === 'handling_fee'
+    const showFormula =
+      !!line.formula_text && line.formula_text.trim() !== line.description.trim()
+
+    return (
+      <div className={`space-y-1 ${child && !showIndexPrefix ? 'pl-5 border-l-2 border-border' : ''}`}>
+        <div
+          className={`whitespace-pre-wrap break-words ${
+            isHeader
+              ? 'font-semibold text-foreground'
+              : child
+                ? 'font-normal text-foreground/90'
+                : 'font-medium'
+          }`}
+        >
+          {showIndexPrefix && num !== undefined && (
+            <span className="mr-1.5 font-mono text-xs font-semibold text-gold-text tabular-nums">
+              #{num}
+            </span>
+          )}
+          {line.description}
+        </div>
+        {showFormula && (
+          <div className="whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground">
+            {line.formula_text}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {line.category?.name && (
+            <span className="text-xs font-normal text-muted-foreground">{line.category.name}</span>
+          )}
+          {line.crew_name && (
+            <Badge variant="outline" className="text-[11px]">
+              {t('invoices.crewTag', { name: line.crew_name })}
+            </Badge>
+          )}
+          {line.discount_pct && Number(line.discount_pct) > 0 && (
+            <Badge variant="outline" className="text-[11px]">
+              {t('invoices.discountPctTag', { pct: line.discount_pct })}
+            </Badge>
+          )}
+          {isHandling && (
+            <Badge
+              variant="outline"
+              className="border-gold-400 bg-gold-100/70 text-[11px] text-gold-text dark:border-gold-700 dark:bg-gold-900/20"
+            >
+              {t('invoices.handlingFeeLine')}
+            </Badge>
+          )}
           {line.is_discount && (
-            <Badge variant="outline" className="mt-1">
+            <Badge variant="outline" className="text-[11px]">
               {t('invoices.discount')}
             </Badge>
           )}
         </div>
-      ),
-    },
+      </div>
+    )
+  }
+
+  const renderDate = (line: InvoiceLine) => (
+    <span className="font-mono text-xs text-muted-foreground tabular-nums">
+      {line.is_discount || line.line_kind === 'group_header'
+        ? '—'
+        : formatDotDate(line.service_date)}
+    </span>
+  )
+
+  const renderAmount = (line: InvoiceLine) => {
+    if (line.line_kind === 'group_header' && Number(line.amount) === 0) {
+      return <span className="text-muted-foreground">—</span>
+    }
+    return <span className="font-semibold tabular-nums">{formatAmount(line.amount)}</span>
+  }
+
+  const desktopColumns: TableColumn<InvoiceLine>[] = [
     {
-      key: 'category',
-      header: t('invoices.category'),
-      render: (line) => line.category?.name ?? '—',
-    },
-    {
-      key: 'qty',
-      header: t('invoices.qty'),
-      align: 'right',
+      key: 'no',
+      header: t('invoices.lineNo'),
+      className: 'w-14 whitespace-nowrap',
       render: (line) => {
-        // Aturan sama dengan PDF: tampilkan qty & harga satuan hanya jika hasil kalinya sama dengan amount.
-        const multiplies = multipliesToAmount(line.qty, line.unit_price, line.amount)
+        const num = rowNumber.get(line.id)
         return (
-          <span className="tabular-nums">{multiplies ? formatQty(line.qty) : '—'}</span>
+          <span className="font-mono text-xs text-muted-foreground tabular-nums">
+            {num ?? '↳'}
+          </span>
         )
       },
     },
     {
-      key: 'unitPrice',
-      header: t('invoices.unitPrice'),
-      align: 'right',
-      render: (line) => {
-        const multiplies = multipliesToAmount(line.qty, line.unit_price, line.amount)
-        return (
-          <span className="tabular-nums">{multiplies ? formatAmount(line.unit_price) : '—'}</span>
-        )
-      },
+      key: 'date',
+      header: t('invoices.lineDate'),
+      className: 'w-28 whitespace-nowrap',
+      render: renderDate,
+    },
+    {
+      key: 'description',
+      header: t('invoices.description'),
+      className: 'min-w-56',
+      render: (line) => renderDescription(line, false),
     },
     {
       key: 'amount',
-      header: t('invoices.amount'),
+      header: `${t('invoices.amount')} (${invoice.currency})`,
       align: 'right',
-      render: (line) => (
-        <span className="font-semibold tabular-nums">{formatAmount(line.amount)}</span>
-      ),
+      className: 'whitespace-nowrap',
+      render: renderAmount,
+    },
+  ]
+
+  const mobileColumns: TableColumn<InvoiceLine>[] = [
+    {
+      key: 'description',
+      header: t('invoices.description'),
+      render: (line) => renderDescription(line, true),
+    },
+    {
+      key: 'date',
+      header: t('invoices.lineDate'),
+      render: renderDate,
+    },
+    {
+      key: 'amount',
+      header: `${t('invoices.amount')} (${invoice.currency})`,
+      align: 'right',
+      render: renderAmount,
     },
   ]
 
@@ -212,9 +327,10 @@ function LinesTable({ invoice }: { invoice: Invoice }) {
     <ResponsiveTable<InvoiceLine>
       rows={lines}
       rowKey={(line) => line.id}
-      columns={columns}
+      columns={isMobile ? mobileColumns : desktopColumns}
       testId="invoice-lines"
       rowTestId={() => 'invoice-line'}
+      rowClassName={(line) => (isChildLine(line) ? 'bg-muted/20' : undefined)}
       emptyText={t('invoices.noLines')}
     />
   )
@@ -225,7 +341,7 @@ function LinesTable({ invoice }: { invoice: Invoice }) {
 // ============================================================================
 
 /**
- * Halaman detail satu invoice: baris tagihan, total, rekening pembayaran, versi revisi, dan tombol aksi.
+ * Halaman detail satu invoice: header Proforma/Final, baris hierarkis, subtotal/advance/GRAND TOTAL, rekening AST, revisi, dan tombol aksi.
  */
 export default function InvoiceDetailPage() {
   // --- A. State, Hak Akses & Pengambilan Data ---
@@ -250,6 +366,8 @@ export default function InvoiceDetailPage() {
   const revisions = invoice?.revisions ?? []
   const next = invoice ? revisions[revisions.findIndex((r) => r.id === invoice.id) + 1] : undefined
   const close = () => setDialog(null)
+  const hasAdvance =
+    !!invoice?.advance_deduction && Number(invoice.advance_deduction) > 0
 
   // --- B. Render Antarmuka (JSX) ---
   return (
@@ -273,20 +391,39 @@ export default function InvoiceDetailPage() {
 
       {invoice && (
         <>
-          {/* Header Nomor, Status & Aksi */}
+          {/* Header Nomor, Judul Proforma/Final, Status & Aksi */}
           <header className="space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                <h1
-                  className="font-mono text-2xl font-bold tracking-tight break-all"
-                  data-testid="invoice-number"
-                >
-                  {invoice.display_number ?? t('invoices.draftNoNumber')}
-                </h1>
-                <Badge variant={invoiceStatusVariant[invoice.status]} data-testid="invoice-status">
-                  {t(`invoices.${invoice.status}`)}
-                </Badge>
-                <Badge variant="outline">{t(`invoices.${invoice.type}`)}</Badge>
+              <div className="space-y-1 min-w-0">
+                <div className="text-xs font-bold tracking-widest uppercase text-gold-text">
+                  {invoice.type === 'proforma'
+                    ? t('invoices.proformaTitle')
+                    : t('invoices.finalTitle')}
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1
+                    className="font-mono text-2xl font-bold tracking-tight break-all"
+                    data-testid="invoice-number"
+                  >
+                    {invoice.display_number ??
+                      (invoice.type === 'proforma' && invoice.status !== 'draft'
+                        ? t('invoices.proformaNumberNote')
+                        : t('invoices.draftNoNumber'))}
+                  </h1>
+                  <Badge variant={invoiceStatusVariant[invoice.status]} data-testid="invoice-status">
+                    {t(`invoices.${invoice.status}`)}
+                  </Badge>
+                  <Badge
+                    variant="outline"
+                    className={
+                      invoice.type === 'proforma'
+                        ? 'border-gold-400 bg-gold-100/70 text-gold-text dark:border-gold-700 dark:bg-gold-900/20'
+                        : undefined
+                    }
+                  >
+                    {t(`invoices.${invoice.type}`)}
+                  </Badge>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2" data-testid="invoice-actions">
@@ -321,7 +458,7 @@ export default function InvoiceDetailPage() {
                     {t('invoices.markPaid')}
                   </Button>
                 )}
-                {invoice.status === 'sent' && canRevise && (
+                {invoice.status === 'sent' && canRevise && invoice.type !== 'proforma' && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -380,7 +517,9 @@ export default function InvoiceDetailPage() {
                   '—'
                 )}
               </Fact>
-              <Fact label={t('invoices.vessel')}>{invoice.job_order?.vessel_name ?? '—'}</Fact>
+              <Fact label={t('invoices.subject')}>
+                {invoice.job_order?.subject || invoice.job_order?.vessel_name || '—'}
+              </Fact>
               <Fact label={t('invoices.billedTo')}>{invoice.billed_to ?? '—'}</Fact>
               <Fact label={t('invoices.currency')}>{invoice.currency}</Fact>
               <Fact label={t('invoices.invoiceDate')}>
@@ -414,56 +553,92 @@ export default function InvoiceDetailPage() {
             <TabsContent value="details" className="mt-4 space-y-4">
               <LinesTable invoice={invoice} />
 
+              {/* Subtotal, Less Advance & GRAND TOTAL */}
               <div className="flex justify-end">
-                <div className="rounded-2xl border border-border bg-card px-5 py-3 text-right shadow-2xs">
-                  <div className="text-xs text-muted-foreground">{t('invoices.total')}</div>
-                  <div
-                    className="text-xl font-bold tabular-nums"
-                    data-testid="invoice-total"
-                  >
-                    {formatCurrencyAmount(invoice.currency, invoice.total)}
+                <div className="min-w-64 space-y-2 rounded-2xl border border-border bg-card px-5 py-4 text-right shadow-2xs">
+                  {hasAdvance && (
+                    <div className="space-y-1.5 border-b border-border/70 pb-2 text-sm">
+                      <div className="flex items-center justify-between gap-6">
+                        <span className="text-muted-foreground">{t('invoices.subtotal')}</span>
+                        <span className="font-medium tabular-nums">
+                          {formatCurrencyAmount(
+                            invoice.currency,
+                            invoice.subtotal ?? invoice.total,
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-6">
+                        <span className="text-muted-foreground">
+                          {t('invoices.lessAdvance')}
+                          {invoice.less_proforma && (
+                            <>
+                              {' '}
+                              (
+                              <Link
+                                to={`/invoices/${invoice.less_proforma.id}`}
+                                className="text-gold-text underline-offset-2 hover:underline"
+                              >
+                                {invoice.less_proforma.display_number ?? t('invoices.proforma')}
+                              </Link>
+                              )
+                            </>
+                          )}
+                        </span>
+                        <span className="font-medium text-destructive tabular-nums">
+                          -{formatCurrencyAmount(invoice.currency, invoice.advance_deduction)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                  <div>
+                    <div className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
+                      {t('invoices.grandTotal')}
+                    </div>
+                    <div className="text-xl font-bold tabular-nums" data-testid="invoice-total">
+                      {formatCurrencyAmount(invoice.currency, invoice.total)}
+                    </div>
                   </div>
                 </div>
               </div>
 
+              {/* Blok Rekening Pembayaran AST */}
               {invoice.bank_account && (
                 <Card className="rounded-2xl shadow-2xs" data-testid="invoice-bank">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-sm font-semibold">{t('invoices.payTo')}</CardTitle>
+                    <p className="text-xs text-muted-foreground">{t('invoices.remitNote')}</p>
                   </CardHeader>
-                  <CardContent className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+                  <CardContent className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
                     <div>
-                      <span className="text-muted-foreground">
-                        {t('settings.billing.bankName')}:{' '}
-                      </span>
-                      {invoice.bank_account.bank_name}
+                      <span className="text-muted-foreground">{t('invoices.beneficiary')}: </span>
+                      <span className="font-medium">{invoice.bank_account.account_name}</span>
                     </div>
                     <div>
-                      <span className="text-muted-foreground">
-                        {t('settings.billing.accountName')}:{' '}
-                      </span>
-                      {invoice.bank_account.account_name}
+                      <span className="text-muted-foreground">{t('invoices.bank')}: </span>
+                      <span>{invoice.bank_account.bank_name}</span>
                     </div>
                     <div>
-                      <span className="text-muted-foreground">
-                        {t('settings.billing.accountNumber')}:{' '}
+                      <span className="text-muted-foreground">{t('invoices.location')}: </span>
+                      <span>
+                        {invoice.bank_account.location ?? invoice.bank_account.branch ?? '—'}
                       </span>
-                      <span className="font-mono">{invoice.bank_account.account_number}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">{t('invoices.accountNo')}: </span>
+                      <span className="font-mono font-medium">
+                        {invoice.bank_account.account_number}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">{t('invoices.currency')}: </span>
+                      <span className="font-mono">{invoice.bank_account.currency}</span>
                     </div>
                     {invoice.bank_account.swift_code && (
                       <div>
                         <span className="text-muted-foreground">
-                          {t('settings.billing.swiftCode')}:{' '}
+                          {t('invoices.bankSwiftCode')}:{' '}
                         </span>
                         <span className="font-mono">{invoice.bank_account.swift_code}</span>
-                      </div>
-                    )}
-                    {invoice.bank_account.branch && (
-                      <div>
-                        <span className="text-muted-foreground">
-                          {t('settings.billing.branch')}:{' '}
-                        </span>
-                        {invoice.bank_account.branch}
                       </div>
                     )}
                   </CardContent>
@@ -539,9 +714,21 @@ export default function InvoiceDetailPage() {
             onOpenChange={(o) => !o && close()}
             invoice={invoice}
           />
-          <IssueDialog invoice={invoice} open={dialog === 'issue'} onOpenChange={(o) => !o && close()} />
-          <MarkPaidDialog invoice={invoice} open={dialog === 'pay'} onOpenChange={(o) => !o && close()} />
-          <ReviseDialog invoice={invoice} open={dialog === 'revise'} onOpenChange={(o) => !o && close()} />
+          <IssueDialog
+            invoice={invoice}
+            open={dialog === 'issue'}
+            onOpenChange={(o) => !o && close()}
+          />
+          <MarkPaidDialog
+            invoice={invoice}
+            open={dialog === 'pay'}
+            onOpenChange={(o) => !o && close()}
+          />
+          <ReviseDialog
+            invoice={invoice}
+            open={dialog === 'revise'}
+            onOpenChange={(o) => !o && close()}
+          />
           <DeleteInvoiceDialog
             invoice={invoice}
             open={dialog === 'delete'}

@@ -65,7 +65,7 @@ import { Textarea } from '@/components/ui/textarea'
 // Didefinisikan di level modul agar referensi lookup stabil antar-render.
 const jobOrderLookup = invoicableJobOrderLookup()
 
-const TYPES: InvoiceType[] = ['pre_departure', 'additional']
+const TYPES: InvoiceType[] = ['pre_departure', 'additional', 'proforma']
 const DATE_MIN = '1900-01-01'
 const DATE_MAX = '2999-12-31'
 
@@ -188,6 +188,10 @@ function BuilderForm({
   const [pickedJobOrder, setPickedJobOrder] = useState<string | null>(null)
   const [typeChoice, setTypeChoice] = useState<InvoiceType | null>(invoice?.type ?? null)
   const [invoiceDate, setInvoiceDate] = useState(invoice?.invoice_date ?? '')
+  const [lessProformaId, setLessProformaId] = useState<string | null>(
+    invoice?.less_proforma_id ?? null,
+  )
+  const [advanceDeduction, setAdvanceDeduction] = useState(invoice?.advance_deduction ?? '')
   const [notes, setNotes] = useState(invoice?.notes ?? '')
   const [picks, setPicks] = useState<Record<string, Pick>>(() => initialPicks(invoice))
   const [discounts, setDiscounts] = useState<Discount[]>(() => initialDiscounts(invoice))
@@ -198,6 +202,8 @@ function BuilderForm({
     pickedJobOrder,
     typeChoice,
     invoiceDate,
+    lessProformaId,
+    advanceDeduction,
     notes,
     picks,
     discounts,
@@ -217,11 +223,15 @@ function BuilderForm({
   // --- B. Perhitungan Cents & Event Handlers ---
   const items = summary?.items ?? []
   const currency = summary?.currency ?? invoice?.currency ?? 'USD'
-  // Default untuk invoice baru: bila sudah ada invoice terbit/dibayar pada JO ini, pilih 'additional'.
+  // Default untuk invoice baru: bila sudah ada invoice final (bukan proforma/draft/void) pada JO ini, pilih 'additional'.
   const hasIssued = (summary?.invoices ?? []).some(
-    (i) => i.status !== 'draft' && i.status !== 'void',
+    (i) => i.type !== 'proforma' && i.status !== 'draft' && i.status !== 'void',
   )
   const type: InvoiceType = typeChoice ?? (hasIssued ? 'additional' : 'pre_departure')
+  const isProforma = type === 'proforma'
+  const proformaOptions = (summary?.invoices ?? []).filter(
+    (i) => i.type === 'proforma' && i.status !== 'void' && i.id !== invoice?.id,
+  )
 
   // Tambahkan kembali nominal yang sudah ditagihkan oleh draft ini sendiri saat menghitung ruang tersisa.
   const ownCents = new Map<string, bigint>()
@@ -241,8 +251,13 @@ function BuilderForm({
     (sum, d) => sum + toCents(d.amount.trim().replace(/^[-+]/, '')),
     0n,
   )
-  const previewTotal =
+  const previewSubtotal =
     pickedItems.reduce((sum, item) => sum + termCents(item, picks[item.id]), 0n) - discountTotal
+  const advanceCents =
+    !isProforma && advanceDeduction.trim()
+      ? toCents(advanceDeduction.trim().replace(/^[-+]/, ''))
+      : 0n
+  const previewTotal = previewSubtotal - advanceCents
 
   // Nilai amount/percent kosong tidak boleh dikirim sebagai "sisa" tanpa disengaja.
   const incomplete =
@@ -289,6 +304,8 @@ function BuilderForm({
 
   const changeJobOrder = (id: string | null) => {
     setPickedJobOrder(id)
+    setLessProformaId(null)
+    setAdvanceDeduction('')
     setPicks({})
     setDiscounts([])
     setRowErrors({})
@@ -324,6 +341,8 @@ function BuilderForm({
       const body = {
         type,
         invoiceDate: invoiceDate || null,
+        lessProformaId: isProforma ? null : lessProformaId || null,
+        advanceDeduction: isProforma ? null : advanceDeduction.trim() || null,
         notes: notes.trim() || null,
         lines: built.lines,
       }
@@ -370,7 +389,10 @@ function BuilderForm({
   // Wajib menunggu job sheet termuat karena API mengganti seluruh baris invoice sesuai payload yang dikirim.
   const canSave = !!jobId && !!summary && !save.isPending && !incomplete
   const otherErrors = Object.entries(headerErrors).filter(
-    ([key]) => !['jobOrderId', 'type', 'invoiceDate', 'notes'].includes(key),
+    ([key]) =>
+      !['jobOrderId', 'type', 'invoiceDate', 'lessProformaId', 'advanceDeduction', 'notes'].includes(
+        key,
+      ),
   )
 
   // --- C. Render Antarmuka (JSX) ---
@@ -423,7 +445,17 @@ function BuilderForm({
 
             <div className="grid gap-2">
               <Label htmlFor="inv-type">{t('invoices.type')}</Label>
-              <Select value={type} onValueChange={(v) => setTypeChoice(v as InvoiceType)}>
+              <Select
+                value={type}
+                onValueChange={(v) => {
+                  const nextType = v as InvoiceType
+                  setTypeChoice(nextType)
+                  if (nextType === 'proforma') {
+                    setLessProformaId(null)
+                    setAdvanceDeduction('')
+                  }
+                }}
+              >
                 <SelectTrigger id="inv-type" aria-invalid={!!headerErrors.type}>
                   <SelectValue />
                 </SelectTrigger>
@@ -452,6 +484,61 @@ function BuilderForm({
               <p className="text-xs text-muted-foreground">{t('invoices.builder.dateHint')}</p>
               <FieldError message={headerErrors.invoiceDate} />
             </div>
+
+            {!isProforma && (proformaOptions.length > 0 || lessProformaId || advanceDeduction) && (
+              <>
+                <div className="grid gap-2">
+                  <Label htmlFor="inv-less-proforma">{t('invoices.lessProforma')}</Label>
+                  <Select
+                    value={lessProformaId ?? 'none'}
+                    onValueChange={(v) => {
+                      if (v === 'none') {
+                        setLessProformaId(null)
+                        return
+                      }
+                      setLessProformaId(v)
+                      const pickedProforma = proformaOptions.find((p) => p.id === v)
+                      if (pickedProforma && !advanceDeduction.trim()) {
+                        setAdvanceDeduction(pickedProforma.total)
+                      }
+                    }}
+                  >
+                    <SelectTrigger
+                      id="inv-less-proforma"
+                      aria-invalid={!!headerErrors.lessProformaId}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">{t('invoices.noProforma')}</SelectItem>
+                      {proformaOptions.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.display_number ?? t('invoices.proforma')} ·{' '}
+                          {formatCurrencyAmount(currency, p.total)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FieldError message={headerErrors.lessProformaId} />
+                </div>
+
+                <div className="grid gap-2">
+                  <Label htmlFor="inv-advance">{t('invoices.advanceDeduction')}</Label>
+                  <Input
+                    id="inv-advance"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min={0}
+                    aria-invalid={!!headerErrors.advanceDeduction}
+                    value={advanceDeduction}
+                    onChange={(e) => setAdvanceDeduction(e.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">{t('invoices.advanceHint')}</p>
+                  <FieldError message={headerErrors.advanceDeduction} />
+                </div>
+              </>
+            )}
 
             <div className="grid gap-2 sm:col-span-2">
               <Label htmlFor="inv-notes">{t('common.notes')}</Label>
@@ -775,6 +862,18 @@ function BuilderForm({
           {/* Footer Pratinjau Total & Simpan */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
             <div>
+              {advanceCents > 0n && (summary || invoice) && (
+                <div className="mb-1 flex flex-wrap gap-x-4 text-xs text-muted-foreground tabular-nums">
+                  <span>
+                    {t('invoices.subtotal')}:{' '}
+                    {formatCurrencyAmount(currency, fromCents(previewSubtotal))}
+                  </span>
+                  <span>
+                    {t('invoices.lessAdvance')}: -
+                    {formatCurrencyAmount(currency, fromCents(advanceCents))}
+                  </span>
+                </div>
+              )}
               <div className="text-xs text-muted-foreground">{t('invoices.builder.preview')}</div>
               <div className="text-lg font-bold tabular-nums" data-testid="builder-preview">
                 {summary || invoice ? formatCurrencyAmount(currency, fromCents(previewTotal)) : '—'}
