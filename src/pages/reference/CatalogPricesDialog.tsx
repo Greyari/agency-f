@@ -1,42 +1,74 @@
+/**
+ * ============================================================================
+ * @file CatalogPricesDialog.tsx
+ * @description Modal daftar harga bertanggal untuk satu item katalog layanan:
+ *              menampilkan harga per klien atau harga umum, rentang tanggal
+ *              berlaku (`valid_from` – `valid_to`), serta form modal bersarang
+ *              untuk tambah/edit/hapus tarif.
+ *
+ * ALUR KERJA (CODE FLOW):
+ * 1. Pengambilan Data: Memuat daftar harga via `GET /service-items/{id}/prices`
+ *    saat `item` bernilai non-null.
+ * 2. Tampilan Responsif: Menampilkan `<ResponsiveTable>` agar daftar harga tetap
+ *    rapi tanpa overflow horizontal di mobile maupun desktop.
+ * 3. CRUD Tarif: Membuka modal form bersarang (`formOpen`) dengan validasi
+ *    tanggal & pencegahan tumpang tindih periode dari backend (`FieldError`).
+ * ============================================================================
+ */
+
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { api } from '@/api/client'
-import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
 import { CURRENCIES, type Currency } from '@/lib/currency'
+import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
 import { formatAmount, formatDate } from '@/lib/format'
 import { clientLookup } from '@/lib/lookups'
 import { useDirty } from '@/hooks/use-dirty'
 import type { ServiceItem, ServiceItemPrice } from '@/types'
+import ResponsiveTable, { type RowAction, type TableColumn } from '@/components/ResponsiveTable'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { FieldError } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table'
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog'
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select'
 import { SearchableSelect } from '@/components/ui/searchable-select'
-import { FieldError } from '@/components/ui/field-error'
-import { QueryError } from '@/components/ui/query-error'
-import { Skeleton } from '@/components/ui/skeleton'
-import { EmptyState } from '@/components/ui/empty-state'
-import { Plus, Pencil, Trash2, Tag } from 'lucide-react'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
 
-// Module-level so the option source keeps one identity across renders (same as the other pages).
+// ============================================================================
+// 1. DEFINISI TIPE DATA & KONSTANTA (TYPES & CONSTANTS)
+// ============================================================================
+
+// Didefinisikan di level modul agar referensi lookup stabil antar-render.
 const activeClientLookup = clientLookup(true)
 
-/** The API accepts dates from 1900-01-01 to 2999-12-31; the same bounds stop a five-digit year typed into the picker. */
+/** Batas rentang tanggal yang diterima API (1900-01-01 s.d. 2999-12-31). */
 const DATE_MIN = '1900-01-01'
 const DATE_MAX = '2999-12-31'
 
@@ -49,26 +81,43 @@ type PriceForm = {
   validTo: string
   notes: string
 }
-const emptyForm: PriceForm = { clientId: null, currency: 'USD', unitPrice: '', feePct: '', validFrom: '', validTo: '', notes: '' }
 
-/** Prices are stored with two decimals in every currency, so show both rather than rounding IDR. */
+const emptyForm: PriceForm = {
+  clientId: null,
+  currency: 'USD',
+  unitPrice: '',
+  feePct: '',
+  validFrom: '',
+  validTo: '',
+  notes: '',
+}
+
+/** Harga disimpan 2 desimal pada semua mata uang; tampilkan penuh tanpa pembulatan IDR. */
 const amount = (value: string | null) => formatAmount(value)
 
+// ============================================================================
+// 2. KOMPONEN UTAMA (MAIN COMPONENT)
+// ============================================================================
+
 /**
- * The dated prices of one catalog item. Everyone who can open the catalog can read them; adding, editing and
- * removing needs `canManage`, and the fee column needs `canSeeFee` (the API leaves `fee_pct` out otherwise).
+ * Modal daftar harga bertanggal untuk satu item katalog layanan.
  */
-export default function CatalogPricesDialog({ item, onClose, canManage, canSeeFee }: {
+export default function CatalogPricesDialog({
+  item,
+  onClose,
+  canManage,
+  canSeeFee,
+}: {
   item: ServiceItem | null
   onClose: () => void
   canManage: boolean
   canSeeFee: boolean
 }) {
+  // --- A. State & Query Daftar Harga ---
   const { t } = useTranslation()
   const qc = useQueryClient()
   const costPlus = item?.pricing_type === 'cost_plus_percent'
   const showFee = costPlus && canSeeFee
-  const columns = 5 + (item?.pricing_type === 'fixed_unit' ? 1 : 0) + (showFee ? 1 : 0) + (canManage ? 1 : 0)
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<ServiceItemPrice | null>(null)
@@ -77,18 +126,20 @@ export default function CatalogPricesDialog({ item, onClose, canManage, canSeeFe
   const [deleteTarget, setDeleteTarget] = useState<ServiceItemPrice | null>(null)
   const dirty = useDirty(formOpen, form)
 
+  // [Tahap 1] Muat harga item di bawah prefix ['service-items'] agar hitungan harga ikut segar saat invalidasi
   const { data: prices = [], isLoading, isError, refetch } = useQuery({
-    // Starts with ['service-items'] on purpose: invalidating that prefix after a write refreshes the list's price
-    // counts and this table together.
     queryKey: ['service-items', item?.id, 'prices'],
     enabled: !!item,
-    queryFn: async () => (await api.get<{ data: ServiceItemPrice[] }>(`/service-items/${item!.id}/prices`)).data.data,
+    queryFn: async () =>
+      (await api.get<{ data: ServiceItemPrice[] }>(`/service-items/${item!.id}/prices`)).data.data,
   })
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['service-items'] })
   }
 
+  // --- B. Mutasi CRUD & Handler Form ---
+  // [Tahap 2] Simpan tarif baru atau perubahan tarif yang ada
   const save = useMutation({
     mutationFn: () => {
       const body: Record<string, unknown> = {
@@ -101,10 +152,12 @@ export default function CatalogPricesDialog({ item, onClose, canManage, canSeeFe
       if (item!.pricing_type === 'fixed_unit') {
         body.unitPrice = form.unitPrice === '' ? null : form.unitPrice
       } else if (canSeeFee || form.feePct !== '') {
-        // Without costs.view the current fee is not shown, so an untouched field must not be sent as "clear it".
+        // Tanpa `costs.view` nilai fee tidak terlihat; jangan kirim string kosong yang akan menghapus fee.
         body.feePct = form.feePct === '' ? null : form.feePct
       }
-      return editing ? api.put(`/service-item-prices/${editing.id}`, body) : api.post(`/service-items/${item!.id}/prices`, body)
+      return editing
+        ? api.put(`/service-item-prices/${editing.id}`, body)
+        : api.post(`/service-items/${item!.id}/prices`, body)
     },
     onSuccess: () => {
       toast.success(t('common.saved'))
@@ -117,6 +170,7 @@ export default function CatalogPricesDialog({ item, onClose, canManage, canSeeFe
     },
   })
 
+  // [Tahap 3] Hapus baris tarif
   const remove = useMutation({
     mutationFn: (price: ServiceItemPrice) => api.delete(`/service-item-prices/${price.id}`),
     onSuccess: () => {
@@ -127,7 +181,13 @@ export default function CatalogPricesDialog({ item, onClose, canManage, canSeeFe
     onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
   })
 
-  const openCreate = () => { setEditing(null); setForm(emptyForm); setFieldErrors({}); setFormOpen(true) }
+  const openCreate = () => {
+    setEditing(null)
+    setForm(emptyForm)
+    setFieldErrors({})
+    setFormOpen(true)
+  }
+
   const openEdit = (p: ServiceItemPrice) => {
     setEditing(p)
     setFieldErrors({})
@@ -143,99 +203,157 @@ export default function CatalogPricesDialog({ item, onClose, canManage, canSeeFe
     setFormOpen(true)
   }
 
+  // Konfigurasi kolom & aksi untuk ResponsiveTable
+  const columns: TableColumn<ServiceItemPrice>[] = [
+    {
+      key: 'client',
+      header: t('reference.catalog.client'),
+      render: (p) => (
+        <span className="font-medium">
+          {p.client?.name ?? t('reference.catalog.generalPrice')}
+        </span>
+      ),
+    },
+    {
+      key: 'currency',
+      header: t('reference.catalog.currency'),
+      render: (p) => p.currency,
+    },
+    ...(item?.pricing_type === 'fixed_unit'
+      ? [
+          {
+            key: 'unitPrice',
+            header: t('reference.catalog.unitPrice'),
+            align: 'right' as const,
+            render: (p: ServiceItemPrice) => (
+              <span className="font-semibold tabular-nums">{amount(p.unit_price)}</span>
+            ),
+          } satisfies TableColumn<ServiceItemPrice>,
+        ]
+      : []),
+    ...(showFee
+      ? [
+          {
+            key: 'feePct',
+            header: t('reference.catalog.feePct'),
+            headerNode: (
+              <>
+                {t('reference.catalog.feePct')}
+                <span className="block text-[11px] font-normal normal-case tracking-normal whitespace-nowrap text-muted-foreground">
+                  {t('reference.catalog.feeHint')}
+                </span>
+              </>
+            ),
+            align: 'right' as const,
+            render: (p: ServiceItemPrice) => (
+              <span className="tabular-nums">{p.fee_pct == null ? '—' : `${p.fee_pct}%`}</span>
+            ),
+          } satisfies TableColumn<ServiceItemPrice>,
+        ]
+      : []),
+    {
+      key: 'validFrom',
+      header: t('reference.catalog.validFrom'),
+      className: 'whitespace-nowrap',
+      render: (p) => (
+        <span className="font-mono text-xs tabular-nums">{formatDate(p.valid_from)}</span>
+      ),
+    },
+    {
+      key: 'validTo',
+      header: t('reference.catalog.validTo'),
+      className: 'whitespace-nowrap',
+      render: (p) => (
+        <span className="font-mono text-xs tabular-nums">
+          {p.valid_to ? formatDate(p.valid_to) : t('reference.catalog.noEnd')}
+        </span>
+      ),
+    },
+    {
+      key: 'notes',
+      header: t('common.notes'),
+      className: 'max-w-48 truncate',
+      title: (p) => p.notes ?? undefined,
+      render: (p) => p.notes ?? '—',
+    },
+  ]
+
+  const actions: RowAction<ServiceItemPrice>[] = canManage
+    ? [
+        {
+          key: 'edit',
+          label: t('common.edit'),
+          icon: Pencil,
+          onClick: openEdit,
+        },
+        {
+          key: 'delete',
+          label: t('common.delete'),
+          icon: Trash2,
+          destructive: true,
+          onClick: setDeleteTarget,
+        },
+      ]
+    : []
+
+  // --- C. Render Antarmuka (JSX) ---
   return (
     <>
       <Dialog open={!!item} onOpenChange={(o) => !o && onClose()}>
         <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader>
-            <DialogTitle>{item ? t('reference.catalog.pricesTitle', { code: item.code, name: item.name }) : ''}</DialogTitle>
-            <DialogDescription>{item ? t(`reference.catalog.pricingType.${item.pricing_type}`) : ''}</DialogDescription>
+            <DialogTitle>
+              {item ? t('reference.catalog.pricesTitle', { code: item.code, name: item.name }) : ''}
+            </DialogTitle>
+            <DialogDescription>
+              {item ? t(`reference.catalog.pricingType.${item.pricing_type}`) : ''}
+            </DialogDescription>
           </DialogHeader>
 
           {canManage && (
             <div className="flex justify-end">
-              <Button size="sm" onClick={openCreate}><Plus className="mr-1 size-4" /> {t('reference.catalog.addPrice')}</Button>
+              <Button size="sm" className="rounded-full gap-1.5" onClick={openCreate}>
+                <Plus className="size-4" />
+                {t('reference.catalog.addPrice')}
+              </Button>
             </div>
           )}
 
-          <div className="rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('reference.catalog.client')}</TableHead>
-                  <TableHead>{t('reference.catalog.currency')}</TableHead>
-                  {item?.pricing_type === 'fixed_unit' && <TableHead className="text-right">{t('reference.catalog.unitPrice')}</TableHead>}
-                  {showFee && (
-                    <TableHead className="text-right">
-                      {t('reference.catalog.feePct')}
-                      <span className="block text-xs font-normal whitespace-nowrap text-muted-foreground">{t('reference.catalog.feeHint')}</span>
-                    </TableHead>
-                  )}
-                  <TableHead className="whitespace-nowrap">{t('reference.catalog.validFrom')}</TableHead>
-                  <TableHead className="whitespace-nowrap">{t('reference.catalog.validTo')}</TableHead>
-                  <TableHead>{t('common.notes')}</TableHead>
-                  {canManage && <TableHead className="w-24" />}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {isLoading && (
-                  Array.from({ length: 3 }).map((_, i) => (
-                    <TableRow key={i}>
-                      <TableCell colSpan={columns} className="py-4"><Skeleton className="h-6 w-full" /></TableCell>
-                    </TableRow>
-                  ))
-                )}
-                {isError && !isLoading && (
-                  <TableRow><TableCell colSpan={columns}><QueryError onRetry={() => void refetch()} /></TableCell></TableRow>
-                )}
-                {!isLoading && !isError && prices.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={columns} className="h-40">
-                      <EmptyState icon={<Tag />} title={t('common.noData')} description={t('reference.catalog.noPrices')} />
-                    </TableCell>
-                  </TableRow>
-                )}
-                {prices.map((p) => (
-                  <TableRow key={p.id}>
-                    <TableCell className="font-medium">{p.client?.name ?? t('reference.catalog.generalPrice')}</TableCell>
-                    <TableCell>{p.currency}</TableCell>
-                    {item?.pricing_type === 'fixed_unit' && <TableCell className="text-right tabular-nums">{amount(p.unit_price)}</TableCell>}
-                    {showFee && <TableCell className="text-right tabular-nums">{p.fee_pct == null ? '—' : `${p.fee_pct}%`}</TableCell>}
-                    <TableCell className="whitespace-nowrap">{formatDate(p.valid_from)}</TableCell>
-                    <TableCell className="whitespace-nowrap">{p.valid_to ? formatDate(p.valid_to) : t('reference.catalog.noEnd')}</TableCell>
-                    <TableCell className="max-w-48 truncate" title={p.notes ?? undefined}>{p.notes ?? '—'}</TableCell>
-                    {canManage && (
-                      <TableCell>
-                        <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="icon" className="size-8" aria-label={t('common.edit')} onClick={() => openEdit(p)}>
-                            <Pencil className="size-4" />
-                          </Button>
-                          <Button variant="ghost" size="icon" className="size-8 text-destructive hover:text-destructive" aria-label={t('common.delete')} onClick={() => setDeleteTarget(p)}>
-                            <Trash2 className="size-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <ResponsiveTable<ServiceItemPrice>
+            rows={prices}
+            rowKey={(p) => p.id}
+            columns={columns}
+            actions={actions}
+            isLoading={isLoading}
+            isError={isError}
+            onRetry={() => void refetch()}
+            emptyText={t('reference.catalog.noPrices')}
+          />
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>{t('common.close')}</Button>
+            <Button type="button" variant="outline" className="rounded-full" onClick={onClose}>
+              {t('common.close')}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Add / edit one price. A second modal on top of the list: Radix stacks them and only the top one dismisses. */}
+      {/* Modal Tambah / Edit Harga (Bertumpuk di atas modal daftar harga) */}
       <Dialog open={formOpen} onOpenChange={setFormOpen} dirty={dirty}>
         <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{editing ? t('reference.catalog.editPrice') : t('reference.catalog.addPrice')}</DialogTitle>
+            <DialogTitle>
+              {editing ? t('reference.catalog.editPrice') : t('reference.catalog.addPrice')}
+            </DialogTitle>
             <DialogDescription>{item ? `${item.code} · ${item.name}` : ''}</DialogDescription>
           </DialogHeader>
-          <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
+          <form
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              save.mutate()
+            }}
+          >
             {fieldErrors.item && <FieldError message={fieldErrors.item} />}
 
             <div className="grid gap-2">
@@ -255,9 +373,20 @@ export default function CatalogPricesDialog({ item, onClose, canManage, canSeeFe
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-2">
                 <Label htmlFor="price-currency">{t('reference.catalog.currency')} *</Label>
-                <Select value={form.currency} onValueChange={(v) => setForm((f) => ({ ...f, currency: v as Currency }))}>
-                  <SelectTrigger id="price-currency" aria-invalid={!!fieldErrors.currency}><SelectValue /></SelectTrigger>
-                  <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+                <Select
+                  value={form.currency}
+                  onValueChange={(v) => setForm((f) => ({ ...f, currency: v as Currency }))}
+                >
+                  <SelectTrigger id="price-currency" aria-invalid={!!fieldErrors.currency}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CURRENCIES.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
                 <FieldError message={fieldErrors.currency} />
               </div>
@@ -266,7 +395,12 @@ export default function CatalogPricesDialog({ item, onClose, canManage, canSeeFe
                 <div className="grid gap-2">
                   <Label htmlFor="price-unit-price">{t('reference.catalog.unitPrice')} *</Label>
                   <Input
-                    id="price-unit-price" type="number" required min={0} step="0.01" inputMode="decimal"
+                    id="price-unit-price"
+                    type="number"
+                    required
+                    min={0}
+                    step="0.01"
+                    inputMode="decimal"
                     aria-invalid={!!fieldErrors.unitPrice}
                     value={form.unitPrice}
                     onChange={(e) => setForm((f) => ({ ...f, unitPrice: e.target.value }))}
@@ -277,13 +411,20 @@ export default function CatalogPricesDialog({ item, onClose, canManage, canSeeFe
                 <div className="grid gap-2">
                   <Label htmlFor="price-fee-pct">{t('reference.catalog.feePct')}</Label>
                   <Input
-                    id="price-fee-pct" type="number" min={0} max={999.99} step="0.01" inputMode="decimal"
+                    id="price-fee-pct"
+                    type="number"
+                    min={0}
+                    max={999.99}
+                    step="0.01"
+                    inputMode="decimal"
                     aria-invalid={!!fieldErrors.feePct}
                     value={form.feePct}
                     onChange={(e) => setForm((f) => ({ ...f, feePct: e.target.value }))}
                   />
                   <p className="text-xs text-muted-foreground">
-                    {canSeeFee || !editing ? t('reference.catalog.feeHint') : t('reference.catalog.defaultFeeKeep')}
+                    {canSeeFee || !editing
+                      ? t('reference.catalog.feeHint')
+                      : t('reference.catalog.defaultFeeKeep')}
                   </p>
                   <FieldError message={fieldErrors.feePct} />
                 </div>
@@ -294,7 +435,11 @@ export default function CatalogPricesDialog({ item, onClose, canManage, canSeeFe
               <div className="grid gap-2">
                 <Label htmlFor="price-valid-from">{t('reference.catalog.validFrom')} *</Label>
                 <Input
-                  id="price-valid-from" type="date" required min={DATE_MIN} max={form.validTo || DATE_MAX}
+                  id="price-valid-from"
+                  type="date"
+                  required
+                  min={DATE_MIN}
+                  max={form.validTo || DATE_MAX}
                   aria-invalid={!!fieldErrors.validFrom}
                   value={form.validFrom}
                   onChange={(e) => setForm((f) => ({ ...f, validFrom: e.target.value }))}
@@ -304,7 +449,10 @@ export default function CatalogPricesDialog({ item, onClose, canManage, canSeeFe
               <div className="grid gap-2">
                 <Label htmlFor="price-valid-to">{t('reference.catalog.validTo')}</Label>
                 <Input
-                  id="price-valid-to" type="date" min={form.validFrom || DATE_MIN} max={DATE_MAX}
+                  id="price-valid-to"
+                  type="date"
+                  min={form.validFrom || DATE_MIN}
+                  max={DATE_MAX}
                   aria-invalid={!!fieldErrors.validTo}
                   value={form.validTo}
                   onChange={(e) => setForm((f) => ({ ...f, validTo: e.target.value }))}
@@ -316,7 +464,9 @@ export default function CatalogPricesDialog({ item, onClose, canManage, canSeeFe
             <div className="grid gap-2">
               <Label htmlFor="price-notes">{t('common.notes')}</Label>
               <Textarea
-                id="price-notes" rows={2} maxLength={1000}
+                id="price-notes"
+                rows={2}
+                maxLength={1000}
                 aria-invalid={!!fieldErrors.notes}
                 value={form.notes}
                 onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
@@ -325,8 +475,15 @@ export default function CatalogPricesDialog({ item, onClose, canManage, canSeeFe
             </div>
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>{t('common.cancel')}</Button>
-              <Button type="submit" disabled={save.isPending || !form.validFrom}>
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-full"
+                onClick={() => setFormOpen(false)}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit" className="rounded-full" disabled={save.isPending || !form.validFrom}>
                 {save.isPending ? t('common.saving') : t('common.save')}
               </Button>
             </DialogFooter>
@@ -334,16 +491,19 @@ export default function CatalogPricesDialog({ item, onClose, canManage, canSeeFe
         </DialogContent>
       </Dialog>
 
+      {/* Dialog Konfirmasi Hapus Harga */}
       <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('common.confirmDeleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('reference.catalog.confirmDeletePriceBody')}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {t('reference.catalog.confirmDeletePriceBody')}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogCancel className="rounded-full">{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => deleteTarget && remove.mutate(deleteTarget)}
             >
               {t('common.delete')}

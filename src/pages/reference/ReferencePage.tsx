@@ -1,57 +1,103 @@
+/**
+ * ============================================================================
+ * @file ReferencePage.tsx
+ * @description Halaman generik CRUD data referensi (`vessels`, `invoice-line-categories`)
+ *              berbasis konfigurasi `TABLES` dengan pencarian, `<ResponsiveTable>`,
+ *              modal tambah/ubah, dan dialog konfirmasi hapus.
+ *
+ * ALUR KERJA (CODE FLOW):
+ * 1. Resolusi Konfigurasi: Membaca parameter rute `:table` untuk menentukan judul,
+ *    daftar field/kolom, status aktif, serta kapabilitas izin tambah/kelola.
+ * 2. Pengambilan & Mutasi Data: Memuat daftar via `GET /{table}` dan menyimpan
+ *    atau menghapus baris melalui mutasi TanStack Query + invalidasi `job-orders`.
+ * 3. Render UI: Menampilkan header pill action, bar pencarian `rounded-2xl`,
+ *    `<ResponsiveTable>` (tabel desktop + kartu mobile), dan dialog form/hapus.
+ * ============================================================================
+ */
+
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { api } from '@/api/client'
-import { useCan } from '@/store/auth'
 import { getErrorMessage } from '@/lib/errors'
 import { useDirty } from '@/hooks/use-dirty'
+import { useCan } from '@/store/auth'
 import type { ReferenceRow } from '@/types'
+import ResponsiveTable, { type RowAction, type TableColumn } from '@/components/ResponsiveTable'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Textarea } from '@/components/ui/textarea'
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table'
-import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog'
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from '@/components/ui/select'
-import { QueryError } from '@/components/ui/query-error'
-import { Skeleton } from '@/components/ui/skeleton'
-import { EmptyState } from '@/components/ui/empty-state'
-import { MoreHorizontal, Plus, Pencil, Trash2, Database } from 'lucide-react'
+import { Textarea } from '@/components/ui/textarea'
 
-/** Field descriptor for one reference table's form + columns. */
+// ============================================================================
+// 1. DEFINISI TIPE DATA & KONFIGURASI TABEL (TYPES & CONSTANTS)
+// ============================================================================
+
+/**
+ * Deskriptor satu kolom dan input form untuk tabel referensi.
+ */
 type FieldDef = {
-  key: string            // API payload key (camelCase)
-  column: string         // row attribute (snake_case from API)
+  /** Key payload API (camelCase) */
+  key: string
+  /** Nama atribut baris respons API (snake_case) */
+  column: string
+  /** Key terjemahan label kolom/field */
   labelKey: string
+  /** Tipe input form (default: text) */
   type?: 'text' | 'textarea' | 'select'
+  /** Opsi pilihan jika `type === 'select'` */
   options?: { value: string; labelKey: string }[]
+  /** Penanda wajib isi */
   required?: boolean
 }
 
 /**
- * hasActive: the table has an is_active column (categories do not).
- * createCapability / manageCapability: who may add rows, and who may edit and delete them (see config/permissions.php).
- * deleteBodyKey: vessels are soft-deleted, categories deleted for good.
+ * Konfigurasi tabel referensi yang didukung halaman ini (`config/permissions.php`):
+ * - `vessels`: punya status `is_active` dan soft delete.
+ * - `invoice-line-categories`: tanpa `is_active` dan hapus permanen.
  */
-const TABLES: Record<string, { titleKey: string; fields: FieldDef[]; hasActive: boolean; createCapability: string; manageCapability: string; deleteBodyKey: string }> = {
-  'vessels': {
+const TABLES: Record<
+  string,
+  {
+    titleKey: string
+    fields: FieldDef[]
+    hasActive: boolean
+    createCapability: string
+    manageCapability: string
+    deleteBodyKey: string
+  }
+> = {
+  vessels: {
     titleKey: 'reference.vessels',
     hasActive: true,
     createCapability: 'vessels.create',
@@ -69,21 +115,27 @@ const TABLES: Record<string, { titleKey: string; fields: FieldDef[]; hasActive: 
     createCapability: 'categories.manage',
     manageCapability: 'categories.manage',
     deleteBodyKey: 'reference.confirmDeleteCategoryBody',
-    fields: [
-      { key: 'name', column: 'name', labelKey: 'common.name', required: true },
-    ],
+    fields: [{ key: 'name', column: 'name', labelKey: 'common.name', required: true }],
   },
 }
 
+// ============================================================================
+// 2. KOMPONEN UTAMA (MAIN COMPONENT)
+// ============================================================================
+
+/**
+ * Halaman CRUD tabel data referensi dinamis sesuai parameter URL `:table`.
+ */
 export default function ReferencePage() {
+  // --- A. State, Konfigurasi & Hak Akses ---
   const { t } = useTranslation()
   const { table = '' } = useParams()
   const qc = useQueryClient()
   const config = TABLES[table]
-  // useCan('') is false: hooks stay unconditional even for an unknown table.
+  // useCan('') selalu mengembalikan false sehingga hook tetap dipanggil secara konsisten.
   const canAdd = useCan(config?.createCapability ?? '')
   const canManage = useCan(config?.manageCapability ?? '')
-  const columns = (config?.fields.length ?? 0) + (config?.hasActive ? 2 : 1)
+
   const [search, setSearch] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<ReferenceRow | null>(null)
@@ -91,168 +143,262 @@ export default function ReferencePage() {
   const [deleteTarget, setDeleteTarget] = useState<ReferenceRow | null>(null)
   const dirty = useDirty(dialogOpen, form)
 
+  // --- B. Query & Mutasi API ---
+  // [Tahap 1] Muat baris referensi dari endpoint tabel aktif
   const { data: rows = [], isLoading, isError, refetch } = useQuery({
     queryKey: [table, { search }],
     enabled: !!config,
-    queryFn: async () => (await api.get<{ data: ReferenceRow[] }>(`/${table}`, {
-      params: { search: search || undefined },
-    })).data.data,
+    queryFn: async () =>
+      (
+        await api.get<{ data: ReferenceRow[] }>(`/${table}`, {
+          params: { search: search || undefined },
+        })
+      ).data.data,
   })
 
   const emptyForm = useMemo(() => {
     const f: Record<string, string | boolean> = config?.hasActive ? { isActive: true } : {}
-    config?.fields.forEach((field) => { f[field.key] = '' })
+    config?.fields.forEach((field) => {
+      f[field.key] = ''
+    })
     return f
   }, [config])
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: [table] })
-    // A vessel rename is copied onto its job orders' vessel_name.
+    // Perubahan nama kapal ikut disalin ke kolom `vessel_name` pada job order terkait.
     void qc.invalidateQueries({ queryKey: ['job-orders'] })
   }
 
+  // [Tahap 2] Simpan pembuatan atau pembaruan baris referensi
   const save = useMutation({
-    mutationFn: () => editing
-      ? api.put(`/${table}/${editing.id}`, form)
-      : api.post(`/${table}`, form),
-    onSuccess: () => { toast.success(t('common.saved')); setDialogOpen(false); invalidate() },
+    mutationFn: () =>
+      editing ? api.put(`/${table}/${editing.id}`, form) : api.post(`/${table}`, form),
+    onSuccess: () => {
+      toast.success(t('common.saved'))
+      setDialogOpen(false)
+      invalidate()
+    },
     onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
   })
 
+  // [Tahap 3] Hapus baris referensi setelah konfirmasi
   const destroy = useMutation({
     mutationFn: (row: ReferenceRow) => api.delete(`/${table}/${row.id}`),
-    onSuccess: () => { toast.success(t('common.deleted')); setDeleteTarget(null); invalidate() },
+    onSuccess: () => {
+      toast.success(t('common.deleted'))
+      setDeleteTarget(null)
+      invalidate()
+    },
     onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
   })
 
-  if (!config) return <p className="text-muted-foreground">{t('reference.unknownTable')}</p>
+  if (!config) {
+    return (
+      <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
+        {t('reference.unknownTable')}
+      </div>
+    )
+  }
 
-  const openCreate = () => { setEditing(null); setForm(emptyForm); setDialogOpen(true) }
+  const openCreate = () => {
+    setEditing(null)
+    setForm(emptyForm)
+    setDialogOpen(true)
+  }
+
   const openEdit = (row: ReferenceRow) => {
     setEditing(row)
     const f: Record<string, string | boolean> = config.hasActive ? { isActive: row.is_active } : {}
-    config.fields.forEach((field) => { f[field.key] = (row[field.column] as string | null) ?? '' })
+    config.fields.forEach((field) => {
+      f[field.key] = (row[field.column] as string | null) ?? ''
+    })
     setForm(f)
     setDialogOpen(true)
   }
 
+  // Susun kolom & aksi untuk ResponsiveTable
+  const columns: TableColumn<ReferenceRow>[] = [
+    ...config.fields.map(
+      (f, idx): TableColumn<ReferenceRow> => ({
+        key: f.key,
+        header: t(f.labelKey),
+        render: (row) => {
+          const val =
+            f.type === 'select' && f.options
+              ? t(f.options.find((o) => o.value === row[f.column])?.labelKey ?? '', {
+                  defaultValue: String(row[f.column] ?? '—'),
+                })
+              : String(row[f.column] ?? '—')
+          return idx === 0 ? <span className="font-medium">{val}</span> : val
+        },
+      }),
+    ),
+    ...(config.hasActive
+      ? [
+          {
+            key: 'status',
+            header: t('common.status'),
+            render: (row: ReferenceRow) => (
+              <Badge variant={row.is_active ? 'secondary' : 'outline'}>
+                {row.is_active ? t('common.active') : t('common.inactive')}
+              </Badge>
+            ),
+          } satisfies TableColumn<ReferenceRow>,
+        ]
+      : []),
+  ]
+
+  const actions: RowAction<ReferenceRow>[] = canManage
+    ? [
+        {
+          key: 'edit',
+          label: t('common.edit'),
+          icon: Pencil,
+          onClick: openEdit,
+        },
+        {
+          key: 'delete',
+          label: t('common.delete'),
+          icon: Trash2,
+          destructive: true,
+          onClick: setDeleteTarget,
+        },
+      ]
+    : []
+
+  // --- C. Render Antarmuka (JSX) ---
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      {/* Header Halaman */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">{t(config.titleKey)}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{t(config.titleKey)}</h1>
           <p className="text-sm text-muted-foreground">{t('common.total', { count: rows.length })}</p>
         </div>
         {canAdd && (
-          <Button onClick={openCreate}><Plus className="mr-1 size-4" /> {t('common.add')}</Button>
+          <Button
+            size="sm"
+            className="h-9 rounded-full px-4 gap-1.5 self-start sm:self-auto shadow-2xs"
+            onClick={openCreate}
+          >
+            <Plus className="size-4" />
+            {t('common.add')}
+          </Button>
         )}
       </div>
 
-      <Input className="max-w-xs" placeholder={t('common.search')} value={search} onChange={(e) => setSearch(e.target.value)} />
-
-      <div className="rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {config.fields.map((f) => <TableHead key={f.key}>{t(f.labelKey)}</TableHead>)}
-              {config.hasActive && <TableHead>{t('common.status')}</TableHead>}
-              <TableHead className="w-10" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isLoading && (
-              Array.from({ length: 3 }).map((_, i) => (
-                <TableRow key={i}>
-                  <TableCell colSpan={columns} className="py-4"><Skeleton className="h-6 w-full" /></TableCell>
-                </TableRow>
-              ))
-            )}
-            {isError && !isLoading && (
-              <TableRow><TableCell colSpan={columns}><QueryError onRetry={() => void refetch()} /></TableCell></TableRow>
-            )}
-            {!isLoading && !isError && rows.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={columns} className="h-48">
-                  <EmptyState icon={<Database />} title={t('common.noData')} description={t('reference.noRows')} />
-                </TableCell>
-              </TableRow>
-            )}
-            {rows.map((row) => (
-              <TableRow key={row.id}>
-                {config.fields.map((f) => (
-                  <TableCell key={f.key} className={f.key === config.fields[0].key ? 'font-medium' : ''}>
-                    {f.type === 'select' && f.options
-                      ? t(f.options.find((o) => o.value === row[f.column])?.labelKey ?? '', { defaultValue: String(row[f.column] ?? '—') })
-                      : String(row[f.column] ?? '—')}
-                  </TableCell>
-                ))}
-                {config.hasActive && (
-                  <TableCell>
-                    <Badge variant={row.is_active ? 'secondary' : 'outline'}>
-                      {row.is_active ? t('common.active') : t('common.inactive')}
-                    </Badge>
-                  </TableCell>
-                )}
-                <TableCell>
-                  {canManage && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="size-8"><MoreHorizontal className="size-4" /></Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => openEdit(row)}>
-                          <Pencil className="mr-2 size-4" /> {t('common.edit')}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleteTarget(row)}>
-                          <Trash2 className="mr-2 size-4" /> {t('common.delete')}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      {/* Bar Pencarian */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-2xs">
+        <div className="relative w-full sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" />
+          <Input
+            className="pl-9 rounded-full"
+            placeholder={t('common.search')}
+            aria-label={t('common.search')}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <div className="text-xs text-muted-foreground tabular-nums">
+          {t('common.total', { count: rows.length })}
+        </div>
       </div>
 
+      {/* Tabel Data Responsif */}
+      <ResponsiveTable<ReferenceRow>
+        rows={rows}
+        rowKey={(row) => row.id}
+        columns={columns}
+        actions={actions}
+        isLoading={isLoading}
+        isError={isError}
+        onRetry={() => void refetch()}
+        emptyText={t('reference.noRows')}
+      />
+
+      {/* Modal Tambah / Edit Data Referensi */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen} dirty={dirty}>
         <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{editing ? t('common.edit') : t('common.add')} — {t(config.titleKey)}</DialogTitle>
+            <DialogTitle>
+              {editing ? t('common.edit') : t('common.add')} — {t(config.titleKey)}
+            </DialogTitle>
+            <DialogDescription>
+              {t(config.titleKey)}
+            </DialogDescription>
           </DialogHeader>
-          <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
+          <form
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              save.mutate()
+            }}
+          >
             {config.fields.map((f) => (
               <div key={f.key} className="grid gap-2">
-                <Label>{t(f.labelKey)}{f.required ? ' *' : ''}</Label>
+                <Label>
+                  {t(f.labelKey)}
+                  {f.required ? ' *' : ''}
+                </Label>
                 {f.type === 'select' && f.options ? (
-                  <Select value={(form[f.key] as string) || undefined} onValueChange={(v) => setForm((prev) => ({ ...prev, [f.key]: v }))}>
-                    <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
+                  <Select
+                    value={(form[f.key] as string) || undefined}
+                    onValueChange={(v) => setForm((prev) => ({ ...prev, [f.key]: v }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="—" />
+                    </SelectTrigger>
                     <SelectContent>
-                      {f.options.map((o) => <SelectItem key={o.value} value={o.value}>{t(o.labelKey)}</SelectItem>)}
+                      {f.options.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          {t(o.labelKey)}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 ) : f.type === 'textarea' ? (
-                  <Textarea rows={4} value={(form[f.key] as string) ?? ''} onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))} />
+                  <Textarea
+                    rows={4}
+                    value={(form[f.key] as string) ?? ''}
+                    onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                  />
                 ) : (
-                  <Input required={f.required} value={(form[f.key] as string) ?? ''} onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))} />
+                  <Input
+                    required={f.required}
+                    value={(form[f.key] as string) ?? ''}
+                    onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                  />
                 )}
               </div>
             ))}
             {config.hasActive && (
               <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={form.isActive === true} onCheckedChange={(v) => setForm((prev) => ({ ...prev, isActive: v === true }))} />
+                <Checkbox
+                  checked={form.isActive === true}
+                  onCheckedChange={(v) => setForm((prev) => ({ ...prev, isActive: v === true }))}
+                />
                 {t('common.active')}
               </label>
             )}
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>{t('common.cancel')}</Button>
-              <Button type="submit" disabled={save.isPending}>{save.isPending ? t('common.saving') : t('common.save')}</Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-full"
+                onClick={() => setDialogOpen(false)}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button type="submit" className="rounded-full" disabled={save.isPending}>
+                {save.isPending ? t('common.saving') : t('common.save')}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
+      {/* Dialog Konfirmasi Hapus */}
       <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -260,9 +406,9 @@ export default function ReferencePage() {
             <AlertDialogDescription>{t(config.deleteBodyKey)}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogCancel className="rounded-full">{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => deleteTarget && destroy.mutate(deleteTarget)}
             >
               {t('common.delete')}

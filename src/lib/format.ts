@@ -1,11 +1,23 @@
+/**
+ * ============================================================================
+ * @file format.ts
+ * @description Utilitas pemformatan tanggal, waktu Jakarta, nominal uang presisi
+ *              tinggi berbasis `Intl.NumberFormat`, kuantitas, dan ukuran berkas.
+ *
+ * ALUR KERJA (FORMATTING FLOW):
+ * 1. Pemformatan tanggal menggunakan konvensi `dd-MM-yyyy` dan zona bisnis
+ *    `Asia/Jakarta` untuk tanggal hari ini (`todayInJakarta`).
+ * 2. Pemformatan nominal desimal (`formatAmount`, `formatQty`) meneruskan string
+ *    desimal langsung ke `Intl.NumberFormat` agar tidak kehilangan presisi float.
+ * ============================================================================
+ */
+
 import { format, parseISO, isValid } from 'date-fns'
 import { id as idLocale, enUS as enLocale } from 'date-fns/locale'
 
-/**
- * P2 #18 — Centralised, consistent date formatting. The app standardises on
- * the Indonesian numeric convention `dd-MM-yyyy` for tables/forms, with a
- * localized long variant for headings.
- */
+// ============================================================================
+// 1. PEMFORMATAN TANGGAL & WAKTU (DATE & TIME FORMATTERS)
+// ============================================================================
 
 function toDate(value?: string | Date | null): Date | null {
   if (!value) return null
@@ -27,7 +39,12 @@ export function formatDateTime(value?: string | Date | null, placeholder = '—'
 
 /** Today's calendar day in the server's business time zone (Asia/Jakarta) as `yyyy-MM-dd`: what the API checks a date against. */
 export function todayInJakarta(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
 }
 
 /** An ISO instant from the API as the value of an <input type="datetime-local">, in the browser's time zone. */
@@ -42,6 +59,10 @@ export function formatDateLong(value?: string | Date | null, lang = 'id', placeh
   if (!d) return placeholder
   return format(d, 'dd MMMM yyyy', { locale: lang === 'id' ? idLocale : enLocale })
 }
+
+// ============================================================================
+// 2. PEMFORMATAN MATA UANG & DESIMAL PRESISI (MONEY & DECIMAL FORMATTERS)
+// ============================================================================
 
 /**
  * Currency-aware money formatting. IDR is conventionally shown with no
@@ -78,7 +99,10 @@ function decimalFormatter(minFraction: number, maxFraction: number): Intl.Number
   const key = `${minFraction}:${maxFraction}`
   let formatter = decimalFormatters.get(key)
   if (!formatter) {
-    formatter = new Intl.NumberFormat(undefined, { minimumFractionDigits: minFraction, maximumFractionDigits: maxFraction })
+    formatter = new Intl.NumberFormat(undefined, {
+      minimumFractionDigits: minFraction,
+      maximumFractionDigits: maxFraction,
+    })
     decimalFormatters.set(key, formatter)
   }
   return formatter
@@ -104,6 +128,10 @@ export function formatQty(value?: string | number | null, placeholder = '—'): 
   if (value === null || value === undefined || value === '') return placeholder
   return formatDecimal(String(value), 0, 3)
 }
+
+// ============================================================================
+// 3. PEMFORMATAN UKURAN BERKAS (FILE SIZE FORMATTER)
+// ============================================================================
 
 /** File size as people read it: "812 B", "14.2 KB", "3.1 MB". */
 export function formatFileSize(bytes?: number | null, placeholder = '—'): string {

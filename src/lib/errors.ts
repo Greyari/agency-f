@@ -1,9 +1,23 @@
+/**
+ * ============================================================================
+ * @file errors.ts
+ * @description Parser galat HTTP dari Laravel API, mendukung format validasi
+ *              422 (`errors` bag) serta RFC 9457 Problem Details (`detail`, `title`).
+ *
+ * ALUR KERJA (ERROR EXTRACTION FLOW):
+ * 1. `getFieldErrors` mengubah kunci snake_case dari Laravel 422 menjadi camelCase
+ *    agar cocok dengan nama field form React.
+ * 2. `getErrorMessage` mengekstrak pesan ramah pengguna dengan prioritas
+ *    `detail` -> `title` -> `message` -> fallback.
+ * ============================================================================
+ */
+
 import axios from 'axios'
 
-/**
- * Extracts a user-facing error message from an API error response.
- * Handles RFC 9457 Problem Details (detail > title) and legacy { message } format.
- */
+// ============================================================================
+// 1. DEFINISI TIPE & PARSER VALIDASI (TYPES & FIELD ERRORS)
+// ============================================================================
+
 /** Field name → first validation message, keyed the way the SPA forms name their fields (camelCase). */
 export type FieldErrors = Record<string, string>
 
@@ -19,10 +33,21 @@ export function getFieldErrors(error: unknown): FieldErrors {
   const bag = error.response.data?.errors
   if (!bag || typeof bag !== 'object') return {}
   return Object.fromEntries(
-    Object.entries(bag as Record<string, string[] | string>).map(([key, value]) => [camelCase(key), Array.isArray(value) ? value[0] : String(value)]),
+    Object.entries(bag as Record<string, string[] | string>).map(([key, value]) => [
+      camelCase(key),
+      Array.isArray(value) ? value[0] : String(value),
+    ]),
   )
 }
 
+// ============================================================================
+// 2. EKSTRAKTOR PESAN GALAT UMUM (GENERAL ERROR MESSAGE)
+// ============================================================================
+
+/**
+ * Extracts a user-facing error message from an API error response.
+ * Handles RFC 9457 Problem Details (detail > title) and legacy { message } format.
+ */
 export function getErrorMessage(error: unknown, fallback = 'Terjadi kesalahan'): string {
   if (axios.isAxiosError(error)) {
     const data = error.response?.data

@@ -1,3 +1,19 @@
+/**
+ * ============================================================================
+ * @file App.tsx
+ * @description Konfigurasi router utama aplikasi, proteksi rute berbasis token
+ *              dan kapabilitas (`ProtectedRoute`), serta QueryClientProvider.
+ *
+ * ALUR KERJA (ROUTING & ACCESS CONTROL FLOW):
+ * 1. Menginisialisasi `QueryClient` TanStack Query dan mesin lokalisasi `@/i18n`.
+ * 2. Memvalidasi status login dan kapabilitas pengguna di `ProtectedRoute`
+ *    sebelum merender `<AppLayout />` atau halaman spesifik.
+ * 3. Menyediakan redirect warisan (`/board` -> `/job-orders`) dan halaman error
+ *    (403 Forbidden & 404 Not Found).
+ * ============================================================================
+ */
+
+import type { ReactNode } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from '@/components/ui/sonner'
@@ -7,6 +23,7 @@ import '@/i18n'
 import AppLayout from '@/layouts/AppLayout'
 import LoginPage from '@/pages/auth/LoginPage'
 import DashboardPage from '@/pages/dashboard/DashboardPage'
+import ExecutiveDashboardPage from '@/pages/dashboard/ExecutiveDashboardPage'
 import JobOrdersPage from '@/pages/job-orders/JobOrdersPage'
 import JobOrderDetailPage from '@/pages/job-orders/JobOrderDetailPage'
 import InvoicesPage from '@/pages/invoices/InvoicesPage'
@@ -23,7 +40,9 @@ import BillingSettingsPage from '@/pages/settings/BillingSettingsPage'
 import ForbiddenPage from '@/pages/errors/ForbiddenPage'
 import NotFoundPage from '@/pages/errors/NotFoundPage'
 
-import ExecutiveDashboardPage from '@/pages/dashboard/ExecutiveDashboardPage'
+// ============================================================================
+// 1. KONFIGURASI QUERY CLIENT & GUARD RUTE (QUERY CLIENT & ROUTE GUARDS)
+// ============================================================================
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 1000 * 60, retry: 1 } },
@@ -33,7 +52,7 @@ const queryClient = new QueryClient({
  * Signed-in only. With `permission`, the account must also hold that capability (it comes from the API, so a regrant
  * on the Roles screen applies here too); otherwise the page says 403 instead of silently redirecting.
  */
-function ProtectedRoute({ children, permission }: { children: React.ReactNode; permission?: string }) {
+function ProtectedRoute({ children, permission }: { children: ReactNode; permission?: string }) {
   const { user, accessToken } = useAuthStore()
   if (!accessToken || !user) return <Navigate to="/login" replace />
   if (permission && !can(user, permission)) return <ForbiddenPage />
@@ -45,6 +64,10 @@ function LegacyBoardRedirect() {
   const { search } = useLocation()
   return <Navigate to={`/job-orders${search}`} replace />
 }
+
+// ============================================================================
+// 2. KOMPONEN AKAR APLIKASI (MAIN APPLICATION ROUTER)
+// ============================================================================
 
 export default function App() {
   const { accessToken } = useAuthStore()

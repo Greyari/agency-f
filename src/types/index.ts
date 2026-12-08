@@ -1,4 +1,21 @@
+/**
+ * ============================================================================
+ * @file index.ts
+ * @description Definisi tipe TypeScript terpusat untuk seluruh entitas API,
+ *              autentikasi, RBAC, job order, katalog layanan, dan penagihan.
+ *
+ * ALUR KERJA (TYPE ORGANIZATION):
+ * 1. Autentikasi, Sesi, Audit Trail, & Manajemen Pengguna/Peran.
+ * 2. Entitas Operasional (Client, FollowUp, JobOrder, ServiceItem, JobOrderItem).
+ * 3. Entitas Penagihan & Keuangan (Invoice, BankAccount, CompanyProfile, BillingSummary).
+ * ============================================================================
+ */
+
 import type { Currency } from '@/lib/currency'
+
+// ============================================================================
+// 1. AUTENTIKASI, SESI, AUDIT & RBAC (AUTH, SESSIONS & ADMIN TYPES)
+// ============================================================================
 
 export type Role = 'Admin' | 'Ops' | 'Finance' | 'PR'
 
