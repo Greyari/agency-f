@@ -38,6 +38,7 @@ import {
 import { api } from '@/api/client'
 import { formatMoney } from '@/lib/format'
 import { useCan } from '@/store/auth'
+import PageHeader from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -102,51 +103,49 @@ export default function ExecutiveDashboardPage() {
   // --- C. Render Bento Layout ---
   return (
     <div className="space-y-6">
-      {/* Header Row + Pill Quick Navigation */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-[26px]">
-            {t('executive.title')}
-          </h1>
-          <p className="text-xs text-muted-foreground sm:text-sm">
-            {t('executive.subtitle')}
-          </p>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void refetch()}
-            className="h-9 gap-1.5 rounded-full px-4 text-xs font-semibold"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 text-gold-text ${isFetching ? 'animate-spin' : ''}`} />
-            {t('common.retry', isId ? 'Muat Ulang' : 'Refresh')}
-          </Button>
-          <Button
-            asChild
-            size="sm"
-            className="h-9 gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-gold-600"
-          >
-            <Link to="/reports/revenue">
-              <TrendingUp className="h-3.5 w-3.5" />
-              {t('nav.revenue')}
-            </Link>
-          </Button>
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="h-9 gap-1.5 rounded-full px-4 text-xs font-semibold"
-          >
-            <Link to="/invoices">
-              <ReceiptText className="h-3.5 w-3.5 text-gold-text" />
-              {t('nav.invoices')}
-            </Link>
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        breadcrumbs={[
+          { label: t('nav.dashboard'), to: '/dashboard' },
+          { label: t('executive.title') },
+        ]}
+        title={t('executive.title')}
+        subtitle={t('executive.subtitle')}
+        actions={
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void refetch()}
+              className="h-9 gap-1.5 rounded-full px-4 text-xs font-semibold"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 text-gold-text ${isFetching ? 'animate-spin' : ''}`} />
+              {t('common.retry', isId ? 'Muat Ulang' : 'Refresh')}
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              className="h-9 gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-gold-600"
+            >
+              <Link to="/reports/revenue">
+                <TrendingUp className="h-3.5 w-3.5" />
+                {t('nav.revenue')}
+              </Link>
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5 rounded-full px-4 text-xs font-semibold"
+            >
+              <Link to="/invoices">
+                <ReceiptText className="h-3.5 w-3.5 text-gold-text" />
+                {t('nav.invoices')}
+              </Link>
+            </Button>
+          </div>
+        }
+      />
 
       {/* Row 1: 4 Bento KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

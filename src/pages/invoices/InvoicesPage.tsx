@@ -31,6 +31,7 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useCan } from '@/store/auth'
 import type { Invoice, Paginated } from '@/types'
 import ResponsiveTable, { type RowAction, type TableColumn } from '@/components/ResponsiveTable'
+import PageHeader from '@/components/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -48,7 +49,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import InvoiceBuilderDialog from './InvoiceBuilderDialog'
 
 // ============================================================================
 // 1. DEFINISI TIPE DATA & KONSTANTA (TYPES & CONSTANTS)
@@ -112,7 +112,6 @@ export default function InvoicesPage() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search, 300)
-  const [builderOpen, setBuilderOpen] = useState(false)
 
   const filters = {
     status: status === 'all' ? undefined : status,
@@ -240,42 +239,36 @@ export default function InvoicesPage() {
   return (
     <div className="space-y-5">
       {/* Header Halaman & Tombol Aksi Pill */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight">{t('invoices.title')}</h1>
-          {data && (
-            <p className="text-sm text-muted-foreground">
-              {t('common.total', { count: data.total })}
-            </p>
-          )}
-        </div>
+      <PageHeader
+        breadcrumbs={[{ label: t('invoices.title') }]}
+        title={t('invoices.title')}
+        subtitle={data ? t('common.total', { count: data.total }) : undefined}
+        actions={
+          <>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-9 rounded-full px-4 gap-1.5">
+                  <Download className="size-4" />
+                  {t('invoices.export')}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => void exportAs('xlsx')}>Excel (.xlsx)</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void exportAs('pdf')}>PDF (.pdf)</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="h-9 rounded-full px-4 gap-1.5">
-                <Download className="size-4" />
-                {t('invoices.export')}
+            {canCreate && (
+              <Button asChild size="sm" className="h-9 rounded-full px-4 gap-1.5 shadow-2xs">
+                <Link to="/invoices/new">
+                  <Plus className="size-4" />
+                  {t('invoices.newInvoice')}
+                </Link>
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => void exportAs('xlsx')}>Excel (.xlsx)</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void exportAs('pdf')}>PDF (.pdf)</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          {canCreate && (
-            <Button
-              size="sm"
-              className="h-9 rounded-full px-4 gap-1.5 shadow-2xs"
-              onClick={() => setBuilderOpen(true)}
-            >
-              <Plus className="size-4" />
-              {t('invoices.newInvoice')}
-            </Button>
-          )}
-        </div>
-      </div>
+            )}
+          </>
+        }
+      />
 
       {/* Bar Filter & Pencarian */}
       <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
@@ -377,8 +370,6 @@ export default function InvoicesPage() {
           </Button>
         </div>
       )}
-
-      <InvoiceBuilderDialog open={builderOpen} onOpenChange={setBuilderOpen} />
     </div>
   )
 }

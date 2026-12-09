@@ -42,6 +42,7 @@ import { picNames } from '@/lib/jobOrders'
 import { useAuthStore } from '@/store/auth'
 import type { JobOrder, Paginated } from '@/types'
 import BillingStatusBadge from '@/components/BillingStatusBadge'
+import PageHeader from '@/components/PageHeader'
 import ResponsiveTable, {
   type RowAction,
   type TableColumn,
@@ -584,52 +585,47 @@ export default function DashboardPage() {
   // --- E. Render Bento Dashboard ---
   return (
     <div className="space-y-5">
-      {/* Header Row + Pill Quick Actions */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-[26px]">
-            {t('dashboard.welcome', { name: user?.name })}
-          </h1>
-          <p className="truncate text-xs text-muted-foreground sm:text-sm">
-            {t('dashboard.intro')}
-          </p>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button
-            asChild
-            size="sm"
-            className="h-9 gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-gold-600"
-          >
-            <Link to="/job-orders">
-              <Anchor className="h-3.5 w-3.5" />
-              {t('nav.board')}
-            </Link>
-          </Button>
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="h-9 gap-1.5 rounded-full px-4 text-xs font-semibold"
-          >
-            <Link to="/invoices">
-              <ReceiptText className="h-3.5 w-3.5 text-gold-text" />
-              {t('nav.invoices')}
-            </Link>
-          </Button>
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="h-9 gap-1.5 rounded-full px-4 text-xs font-semibold"
-          >
-            <Link to="/clients">
-              <Building2 className="h-3.5 w-3.5 text-gold-text" />
-              {t('nav.clients')}
-            </Link>
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        breadcrumbs={[{ label: t('nav.dashboard') }]}
+        title={t('dashboard.welcome', { name: user?.name })}
+        subtitle={t('dashboard.intro')}
+        actions={
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              asChild
+              size="sm"
+              className="h-9 gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-gold-600"
+            >
+              <Link to="/job-orders">
+                <Anchor className="h-3.5 w-3.5" />
+                {t('nav.board')}
+              </Link>
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5 rounded-full px-4 text-xs font-semibold"
+            >
+              <Link to="/invoices">
+                <ReceiptText className="h-3.5 w-3.5 text-gold-text" />
+                {t('nav.invoices')}
+              </Link>
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5 rounded-full px-4 text-xs font-semibold"
+            >
+              <Link to="/clients">
+                <Building2 className="h-3.5 w-3.5 text-gold-text" />
+                {t('nav.clients')}
+              </Link>
+            </Button>
+          </div>
+        }
+      />
 
       {/* Row 1: 4 Bento KPI Cards (1 Hero Gold Gradient + 3 Crisp Metric Cards) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

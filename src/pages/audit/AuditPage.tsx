@@ -28,6 +28,7 @@ import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
 import { formatDateTime } from '@/lib/format'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import type { AgencyUser, AuditChange, AuditExportStatus, AuditItem, Paginated } from '@/types'
+import PageHeader from '@/components/PageHeader'
 import ResponsiveTable, { type RowAction, type TableColumn } from '@/components/ResponsiveTable'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -285,40 +286,41 @@ export default function AuditPage() {
   return (
     <div className="space-y-5">
       {/* Header Halaman & Tombol Aksi Pill */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t('audit.title')}</h1>
-          <p className="max-w-2xl text-sm text-muted-foreground">{t('audit.subtitle')}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9 rounded-full px-4 gap-1.5"
-            onClick={() => setSettingsOpen(true)}
-          >
-            <Settings2 className="size-4" />
-            {t('audit.retention')}
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-9 rounded-full px-4 gap-1.5"
-                disabled={exporting !== null}
-              >
-                <Download className="size-4" />
-                {exporting ? t('audit.exporting') : t('audit.export')}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => void runExport('csv')}>CSV</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void runExport('pdf')}>PDF</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </div>
+      <PageHeader
+        breadcrumbs={[{ label: t('audit.title') }]}
+        title={t('audit.title')}
+        subtitle={t('audit.subtitle')}
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-full px-4 gap-1.5"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings2 className="size-4" />
+              {t('audit.retention')}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 rounded-full px-4 gap-1.5"
+                  disabled={exporting !== null}
+                >
+                  <Download className="size-4" />
+                  {exporting ? t('audit.exporting') : t('audit.export')}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => void runExport('csv')}>CSV</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void runExport('pdf')}>PDF</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        }
+      />
 
       {/* Switcher Cakupan Log (Activity vs Administration) */}
       <Tabs value={scope} onValueChange={changeScope}>

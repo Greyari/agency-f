@@ -27,6 +27,7 @@ import { CURRENCIES, type Currency } from '@/lib/currency'
 import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
 import { useDirty } from '@/hooks/use-dirty'
 import type { BankAccount, CompanyProfile } from '@/types'
+import PageHeader from '@/components/PageHeader'
 import ResponsiveTable, { type RowAction, type TableColumn } from '@/components/ResponsiveTable'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -697,10 +698,11 @@ export default function BillingSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{t('settings.billing.title')}</h1>
-        <p className="text-sm text-muted-foreground">{t('settings.billing.subtitle')}</p>
-      </div>
+      <PageHeader
+        breadcrumbs={[{ label: t('settings.billing.title') }]}
+        title={t('settings.billing.title')}
+        subtitle={t('settings.billing.subtitle')}
+      />
 
       <Card className="rounded-2xl shadow-2xs">
         <CardHeader>

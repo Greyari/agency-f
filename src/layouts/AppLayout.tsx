@@ -1,31 +1,37 @@
 /**
  * ============================================================================
  * @file AppLayout.tsx
- * @description Kerangka tata letak utama aplikasi (Sidebar Navigasi, Sticky Top
- *              Header Bar dengan pill versi, Theme Switcher, Language Switcher,
- *              User Dropdown, dan Viewport Halaman `<Outlet />` full-width fluid).
+ * @description Kerangka tata letak utama aplikasi (Sidebar Navigasi terstruktur,
+ *              Sticky Top Header Bar dengan pill versi, pintasan Panduan Aplikasi,
+ *              Theme Switcher, Language Switcher, User Dropdown, dan Viewport
+ *              Halaman `<Outlet />` full-width fluid).
  *
  * ALUR KERJA (LAYOUT & NAVIGATION FLOW):
  * 1. Memperbarui profil & kapabilitas pengguna (`/auth/me`) saat aplikasi dimuat
  *    atau tab kembali fokus agar menu sidebar selalu sinkron dengan matrix izin.
- * 2. Menyaring grup menu Administrasi & Laporan menggunakan helper `can(user, cap)`.
- * 3. Merender Sidebar responsif (ikon-collapsible di desktop & Sheet drawer di mobile)
- *    beserta header bar sticky berisi tombol tema (Sun/Moon), sakelar bahasa (EN/ID),
- *    lencana peran, dan pill versi aplikasi (`v1.0.0`).
+ * 2. Mengelompokkan navigasi ke 5 kategori jelas: Overview (Dashboard & App Guide),
+ *    Operations (Job Orders & Clients), Billing & Finance (Invoices, Revenue,
+ *    Executive Dashboard), Reference Data (Vessels, Catalog, Categories), dan
+ *    Administration (Billing Settings, Users, Roles, Audit Trail).
+ * 3. Menyematkan atribut `data-tour="layout-*"` pada sidebar & kontrol header
+ *    untuk dukungan Guided Tour (`driver.js`), serta menyediakan tombol cepat
+ *    ke `/guide` di header atas.
  * 4. Memastikan dialog ganti kata sandi wajib (`passwordChangeRequired`) mengunci
  *    akses jika pengguna masih memakai kata sandi sementara.
  * ============================================================================
  */
 
 import { useEffect, useState } from 'react'
-import { Outlet, NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
   Anchor,
+  BarChart3,
   Building,
   ChevronDown,
   Globe,
+  HelpCircle,
   KeyRound,
   Landmark,
   LayoutDashboard,
@@ -83,21 +89,20 @@ export const APP_VERSION = 'v1.0.0'
 
 const OPERATIONS_NAV = [
   { to: '/job-orders', icon: Anchor, label: 'nav.board' },
-  { to: '/invoices', icon: ReceiptText, label: 'nav.invoices' },
   { to: '/clients', icon: Building, label: 'nav.clients' },
 ] as const
 
 const REFERENCE_NAV = [
   { to: '/reference/vessels', icon: Ship, label: 'nav.vessels' },
-  { to: '/reference/invoice-line-categories', icon: ReceiptText, label: 'reference.invoiceLineCategories' },
   { to: '/reference/service-items', icon: Tags, label: 'reference.serviceItems' },
+  { to: '/reference/invoice-line-categories', icon: ReceiptText, label: 'reference.invoiceLineCategories' },
 ] as const
 
 const ADMIN_NAV = [
+  { to: '/settings/billing', icon: Landmark, label: 'nav.billing', capability: 'settings.billing' },
   { to: '/admin/users', icon: UserCog, label: 'nav.users', capability: 'users.manage' },
   { to: '/admin/roles', icon: ShieldCheck, label: 'nav.roles', capability: 'roles.manage' },
   { to: '/admin/audit', icon: ScrollText, label: 'nav.audit', capability: 'audit.view' },
-  { to: '/settings/billing', icon: Landmark, label: 'nav.billing', capability: 'settings.billing' },
 ] as const
 
 // ============================================================================
@@ -105,7 +110,7 @@ const ADMIN_NAV = [
 // ============================================================================
 
 /**
- * Sidebar navigasi utama dengan pengelompokan berbasis kapabilitas dan menu akun.
+ * Sidebar navigasi utama dengan 5 grup informasi terstruktur dan menu akun.
  */
 function AppSidebar() {
   // --- A. State & Hooks ---
@@ -117,6 +122,7 @@ function AppSidebar() {
   const canReports = can(user, 'reports.view')
   const visibleAdminNav = ADMIN_NAV.filter((item) => can(user, item.capability))
   const currentLang = i18n.language?.startsWith('id') ? 'id' : 'en'
+  const isId = currentLang === 'id'
 
   // --- B. Handlers ---
   /** Mengakhiri sesi API dan membersihkan state autentikasi lokal. */
@@ -132,7 +138,7 @@ function AppSidebar() {
 
   /** Beralih bahasa aktif antara Bahasa Indonesia dan English. */
   const handleToggleLanguage = () => {
-    void i18n.changeLanguage(currentLang === 'id' ? 'en' : 'id')
+    void i18n.changeLanguage(isId ? 'en' : 'id')
   }
 
   const initials = (user?.name ?? '?')
@@ -142,9 +148,16 @@ function AppSidebar() {
     .join('')
     .toUpperCase()
 
+  const guideLabel = t('nav.guide', isId ? 'Panduan Aplikasi' : 'App Guide')
+  const overviewLabel = t('nav.overview', isId ? 'Ringkasan' : 'Overview')
+  const billingFinanceLabel = t(
+    'nav.billingFinance',
+    isId ? 'Penagihan & Keuangan' : 'Billing & Finance',
+  )
+
   // --- C. Render Sidebar ---
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar collapsible="icon" data-tour="layout-sidebar">
       <SidebarHeader className="border-b border-sidebar-border/70">
         <div className="flex items-center gap-2.5 px-2 py-1.5">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
@@ -162,13 +175,13 @@ function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className="no-scrollbar">
-        {/* Grup Utama */}
+        {/* 1. Grup Overview (Dashboard & Panduan Aplikasi) */}
         <SidebarGroup>
-          <SidebarGroupLabel>{t('nav.main')}</SidebarGroupLabel>
+          <SidebarGroupLabel>{overviewLabel}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
-                <NavLink to="/dashboard">
+                <NavLink to="/dashboard" end>
                   {({ isActive }) => (
                     <SidebarMenuButton isActive={isActive} tooltip={t('nav.dashboard')}>
                       <LayoutDashboard className={isActive ? 'text-gold-text' : undefined} />
@@ -177,11 +190,21 @@ function AppSidebar() {
                   )}
                 </NavLink>
               </SidebarMenuItem>
+              <SidebarMenuItem>
+                <NavLink to="/guide">
+                  {({ isActive }) => (
+                    <SidebarMenuButton isActive={isActive} tooltip={guideLabel}>
+                      <HelpCircle className={isActive ? 'text-gold-text' : undefined} />
+                      <span>{guideLabel}</span>
+                    </SidebarMenuButton>
+                  )}
+                </NavLink>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {/* Grup Operasional */}
+        {/* 2. Grup Operations (Job Orders & Clients) */}
         <SidebarGroup>
           <SidebarGroupLabel>{t('nav.operations')}</SidebarGroupLabel>
           <SidebarGroupContent>
@@ -202,38 +225,50 @@ function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {/* Grup Laporan (berbasis izin reports.view) */}
-        {canReports && (
-          <SidebarGroup>
-            <SidebarGroupLabel>{t('nav.reports')}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <NavLink to="/dashboard/executive">
-                    {({ isActive }) => (
-                      <SidebarMenuButton isActive={isActive} tooltip={t('nav.executive')}>
-                        <TrendingUp className={isActive ? 'text-gold-text' : undefined} />
-                        <span>{t('nav.executive')}</span>
-                      </SidebarMenuButton>
-                    )}
-                  </NavLink>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <NavLink to="/reports/revenue">
-                    {({ isActive }) => (
-                      <SidebarMenuButton isActive={isActive} tooltip={t('nav.revenue')}>
-                        <TrendingUp className={isActive ? 'text-gold-text' : undefined} />
-                        <span>{t('nav.revenue')}</span>
-                      </SidebarMenuButton>
-                    )}
-                  </NavLink>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
+        {/* 3. Grup Billing & Finance (Invoices + Reports/Executive jika memiliki izin) */}
+        <SidebarGroup>
+          <SidebarGroupLabel>{billingFinanceLabel}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <NavLink to="/invoices">
+                  {({ isActive }) => (
+                    <SidebarMenuButton isActive={isActive} tooltip={t('nav.invoices')}>
+                      <ReceiptText className={isActive ? 'text-gold-text' : undefined} />
+                      <span>{t('nav.invoices')}</span>
+                    </SidebarMenuButton>
+                  )}
+                </NavLink>
+              </SidebarMenuItem>
+              {canReports && (
+                <>
+                  <SidebarMenuItem>
+                    <NavLink to="/reports/revenue">
+                      {({ isActive }) => (
+                        <SidebarMenuButton isActive={isActive} tooltip={t('nav.revenue')}>
+                          <BarChart3 className={isActive ? 'text-gold-text' : undefined} />
+                          <span>{t('nav.revenue')}</span>
+                        </SidebarMenuButton>
+                      )}
+                    </NavLink>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <NavLink to="/dashboard/executive">
+                      {({ isActive }) => (
+                        <SidebarMenuButton isActive={isActive} tooltip={t('nav.executive')}>
+                          <TrendingUp className={isActive ? 'text-gold-text' : undefined} />
+                          <span>{t('nav.executive')}</span>
+                        </SidebarMenuButton>
+                      )}
+                    </NavLink>
+                  </SidebarMenuItem>
+                </>
+              )}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
 
-        {/* Grup Data Referensi */}
+        {/* 4. Grup Reference Data (Vessels, Service Catalog, Invoice Categories) */}
         <SidebarGroup>
           <SidebarGroupLabel>{t('nav.masters')}</SidebarGroupLabel>
           <SidebarGroupContent>
@@ -254,7 +289,7 @@ function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {/* Grup Administrasi */}
+        {/* 5. Grup Administration */}
         {visibleAdminNav.length > 0 && (
           <SidebarGroup>
             <SidebarGroupLabel>{t('nav.administration')}</SidebarGroupLabel>
@@ -278,8 +313,8 @@ function AppSidebar() {
         )}
       </SidebarContent>
 
-      {/* Footer Akun Pengguna */}
-      <SidebarFooter className="border-t border-sidebar-border/70">
+      {/* Footer Akun Pengguna (target tour: data-tour="layout-profile") */}
+      <SidebarFooter data-tour="layout-profile" className="border-t border-sidebar-border/70">
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
@@ -306,7 +341,7 @@ function AppSidebar() {
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleToggleLanguage}>
                   <Globe className="mr-2 size-4" />
-                  {currentLang === 'id' ? 'English' : 'Bahasa Indonesia'}
+                  {isId ? 'English' : 'Bahasa Indonesia'}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setPasswordOpen(true)}>
                   <KeyRound className="mr-2 size-4" />
@@ -347,6 +382,7 @@ export default function AppLayout() {
   const [passwordOpen, setPasswordOpen] = useState(false)
 
   const currentLang = i18n.language?.startsWith('id') ? 'id' : 'en'
+  const isId = currentLang === 'id'
 
   // [Tahap 1] Baca ulang profil aktif agar peran & kapabilitas selalu mutakhir
   const { data: me } = useQuery({
@@ -385,7 +421,7 @@ export default function AppLayout() {
       {/* min-w-0 mencegah tabel lebar mendorong kontainer flex melebihi viewport */}
       <main className="flex min-h-svh min-w-0 flex-1 flex-col bg-background">
         {/* Sticky Top Header Bar */}
-        <header className="sticky top-0 z-30 flex h-14 sm:h-16 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 sm:px-6 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:h-16 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <SidebarTrigger />
             <Separator orientation="vertical" className="h-5" />
@@ -404,15 +440,34 @@ export default function AppLayout() {
             {user?.role && (
               <Badge
                 variant={user.role === 'Admin' ? 'default' : 'secondary'}
-                className="hidden sm:inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                className="hidden rounded-full px-2.5 py-0.5 text-[11px] font-semibold sm:inline-flex"
               >
                 {user.role.toUpperCase()}
               </Badge>
             )}
 
+            {/* Pintasan Panduan Aplikasi (/guide) */}
+            <Button
+              asChild
+              type="button"
+              variant="outline"
+              size="sm"
+              data-tour="layout-guide"
+              className="h-8 gap-1.5 rounded-full border-border bg-card px-2.5 text-xs"
+              title={isId ? 'Panduan Aplikasi & Tur Interaktif' : 'App Guide & Interactive Tours'}
+            >
+              <Link to="/guide">
+                <HelpCircle className="h-3.5 w-3.5 text-gold-text" />
+                <span className="hidden lg:inline">
+                  {isId ? 'Panduan' : 'Guide'}
+                </span>
+              </Link>
+            </Button>
+
             {/* Language Switcher (EN / ID) */}
             <div
               role="group"
+              data-tour="layout-language"
               aria-label="Language switcher"
               className="flex items-center rounded-full border border-border bg-card p-0.5 text-xs font-semibold shadow-2xs"
             >
@@ -448,6 +503,7 @@ export default function AppLayout() {
               type="button"
               variant="outline"
               size="icon"
+              data-tour="layout-theme"
               onClick={toggleTheme}
               className="h-8 w-8 rounded-full border-border bg-card"
               aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
@@ -467,6 +523,7 @@ export default function AppLayout() {
                   type="button"
                   variant="outline"
                   size="sm"
+                  data-tour="layout-header-profile"
                   className="h-8 gap-2 rounded-full border-border bg-card pl-1 pr-2.5"
                 >
                   <Avatar className="size-6 rounded-full">

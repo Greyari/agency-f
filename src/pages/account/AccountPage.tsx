@@ -24,6 +24,7 @@ import { api } from '@/api/client'
 import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
 import { useAuthStore } from '@/store/auth'
 import type { AuthUser } from '@/types'
+import PageHeader from '@/components/PageHeader'
 import ChangePasswordDialog from '@/components/ChangePasswordDialog'
 import SessionsList from '@/components/SessionsList'
 import { Badge } from '@/components/ui/badge'
@@ -94,10 +95,11 @@ export default function AccountPage() {
   // --- C. Render Antarmuka (JSX) ---
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{t('account.title')}</h1>
-        <p className="text-sm text-muted-foreground">{t('account.subtitle')}</p>
-      </div>
+      <PageHeader
+        breadcrumbs={[{ label: t('account.title') }]}
+        title={t('account.title')}
+        subtitle={t('account.subtitle')}
+      />
 
       <Tabs defaultValue="profile">
         <TabsList className="rounded-full">

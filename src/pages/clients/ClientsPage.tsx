@@ -44,6 +44,7 @@ import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
 import { useDirty } from '@/hooks/use-dirty'
 import { useCan } from '@/store/auth'
 import type { Client, Paginated } from '@/types'
+import PageHeader from '@/components/PageHeader'
 import ResponsiveTable, {
   type RowAction,
   type TableColumn,
@@ -332,26 +333,24 @@ export default function ClientsPage() {
   // --- D. Render Antarmuka Halaman ---
   return (
     <div className="space-y-5">
-      {/* Header Halaman */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-[26px]">
-            {t('clients.title')}
-          </h1>
-          <p className="text-xs text-muted-foreground sm:text-sm">
-            {t('clients.subtitle')}
-          </p>
-        </div>
-
-        {canWrite && (
-          <Button
-            onClick={openCreate}
-            className="h-9 self-start rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-gold-600 sm:self-auto"
-          >
-            <Plus className="mr-1.5 size-4" /> {t('clients.addClient')}
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        breadcrumbs={[
+          { label: t('nav.dashboard'), to: '/dashboard' },
+          { label: t('clients.title') },
+        ]}
+        title={t('clients.title')}
+        subtitle={t('clients.subtitle')}
+        actions={
+          canWrite ? (
+            <Button
+              onClick={openCreate}
+              className="h-9 self-start rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-gold-600 sm:self-auto"
+            >
+              <Plus className="mr-1.5 size-4" /> {t('clients.addClient')}
+            </Button>
+          ) : undefined
+        }
+      />
 
       {/* Bilah Pencarian & Total */}
       <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">

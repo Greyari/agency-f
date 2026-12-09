@@ -27,7 +27,6 @@ import { Link, useParams } from 'react-router-dom'
 import axios from 'axios'
 import { format, isValid, parseISO } from 'date-fns'
 import {
-  ArrowLeft,
   CircleCheck,
   FilePen,
   History,
@@ -42,6 +41,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useCan } from '@/store/auth'
 import type { AuditChange, Invoice, InvoiceActivity, InvoiceLine } from '@/types'
 import ResponsiveTable, { type TableColumn } from '@/components/ResponsiveTable'
+import PageHeader from '@/components/PageHeader'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -57,13 +57,12 @@ import {
   MarkPaidDialog,
   ReviseDialog,
 } from './InvoiceActions'
-import InvoiceBuilderDialog from './InvoiceBuilderDialog'
 
 // ============================================================================
 // 1. DEFINISI TIPE DATA & HELPER (TYPES & HELPERS)
 // ============================================================================
 
-type DialogKind = 'edit' | 'issue' | 'pay' | 'revise' | 'delete' | null
+type DialogKind = 'issue' | 'pay' | 'revise' | 'delete' | null
 
 /**
  * Memeriksa apakah galat API berstatus 404 Not Found.
@@ -368,21 +367,117 @@ export default function InvoiceDetailPage() {
   const close = () => setDialog(null)
   const hasAdvance =
     !!invoice?.advance_deduction && Number(invoice.advance_deduction) > 0
+  const displayNumberText = invoice
+    ? (invoice.display_number ??
+      (invoice.type === 'proforma' && invoice.status !== 'draft'
+        ? t('invoices.proformaNumberNote')
+        : t('invoices.draftNoNumber')))
+    : '…'
 
   // --- B. Render Antarmuka (JSX) ---
   return (
     <div className="space-y-6">
-      <Link
-        to="/invoices"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        {t('invoices.back')}
-      </Link>
+      <PageHeader
+        breadcrumbs={[
+          { label: t('invoices.title'), to: '/invoices' },
+          { label: displayNumberText },
+        ]}
+        backTo="/invoices"
+        title={
+          invoice
+            ? invoice.type === 'proforma'
+              ? t('invoices.proformaTitle')
+              : t('invoices.finalTitle')
+            : t('invoices.title')
+        }
+        subtitle={
+          invoice
+            ? invoice.job_order?.subject || invoice.job_order?.vessel_name || undefined
+            : undefined
+        }
+        badge={
+          invoice ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="outline" className="font-mono text-xs" data-testid="invoice-number">
+                {displayNumberText}
+              </Badge>
+              <Badge variant={invoiceStatusVariant[invoice.status]} data-testid="invoice-status">
+                {t(`invoices.${invoice.status}`)}
+              </Badge>
+              <Badge
+                variant="outline"
+                className={
+                  invoice.type === 'proforma'
+                    ? 'border-gold-400 bg-gold-100/70 text-gold-text dark:border-gold-700 dark:bg-gold-900/20'
+                    : undefined
+                }
+              >
+                {t(`invoices.${invoice.type}`)}
+              </Badge>
+            </div>
+          ) : undefined
+        }
+        actions={
+          invoice ? (
+            <div className="flex flex-wrap items-center gap-2" data-testid="invoice-actions">
+              {invoice.status === 'draft' && canEdit && (
+                <Button asChild variant="outline" size="sm" className="h-9 rounded-full px-4 gap-1.5">
+                  <Link to={`/invoices/${invoice.id}/edit`}>
+                    <FilePen className="size-4" />
+                    {t('common.edit')}
+                  </Link>
+                </Button>
+              )}
+              {invoice.status === 'draft' && canIssue && (
+                <Button
+                  size="sm"
+                  className="h-9 rounded-full px-4 gap-1.5 shadow-2xs"
+                  onClick={() => setDialog('issue')}
+                >
+                  <Send className="size-4" />
+                  {t('invoices.issue.action')}
+                </Button>
+              )}
+              {invoice.status === 'sent' && canIssue && (
+                <Button
+                  size="sm"
+                  className="h-9 rounded-full px-4 gap-1.5 shadow-2xs"
+                  onClick={() => setDialog('pay')}
+                >
+                  <CircleCheck className="size-4" />
+                  {t('invoices.markPaid')}
+                </Button>
+              )}
+              {invoice.status === 'sent' && canRevise && invoice.type !== 'proforma' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 rounded-full px-4 gap-1.5"
+                  onClick={() => setDialog('revise')}
+                >
+                  <History className="size-4" />
+                  {t('invoices.revise.action')}
+                </Button>
+              )}
+              <DownloadPdfButton invoice={invoice} />
+              {invoice.status === 'draft' && canDelete && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 rounded-full px-4 gap-1.5 text-destructive hover:text-destructive"
+                  onClick={() => setDialog('delete')}
+                >
+                  <Trash2 className="size-4" />
+                  {t('common.delete')}
+                </Button>
+              )}
+            </div>
+          ) : undefined
+        }
+      />
 
       {isLoading && (
         <div className="space-y-3" aria-busy="true">
-          <Skeleton className="h-8 w-80 rounded-xl" />
           <Skeleton className="h-28 w-full rounded-2xl" />
           <Skeleton className="h-44 w-full rounded-2xl" />
         </div>
@@ -391,98 +486,8 @@ export default function InvoiceDetailPage() {
 
       {invoice && (
         <>
-          {/* Header Nomor, Judul Proforma/Final, Status & Aksi */}
+          {/* Banner Void & Kartu Ringkasan Metadata Invoice */}
           <header className="space-y-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-1 min-w-0">
-                <div className="text-xs font-bold tracking-widest uppercase text-gold-text">
-                  {invoice.type === 'proforma'
-                    ? t('invoices.proformaTitle')
-                    : t('invoices.finalTitle')}
-                </div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1
-                    className="font-mono text-2xl font-bold tracking-tight break-all"
-                    data-testid="invoice-number"
-                  >
-                    {invoice.display_number ??
-                      (invoice.type === 'proforma' && invoice.status !== 'draft'
-                        ? t('invoices.proformaNumberNote')
-                        : t('invoices.draftNoNumber'))}
-                  </h1>
-                  <Badge variant={invoiceStatusVariant[invoice.status]} data-testid="invoice-status">
-                    {t(`invoices.${invoice.status}`)}
-                  </Badge>
-                  <Badge
-                    variant="outline"
-                    className={
-                      invoice.type === 'proforma'
-                        ? 'border-gold-400 bg-gold-100/70 text-gold-text dark:border-gold-700 dark:bg-gold-900/20'
-                        : undefined
-                    }
-                  >
-                    {t(`invoices.${invoice.type}`)}
-                  </Badge>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2" data-testid="invoice-actions">
-                {invoice.status === 'draft' && canEdit && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-9 rounded-full px-4 gap-1.5"
-                    onClick={() => setDialog('edit')}
-                  >
-                    <FilePen className="size-4" />
-                    {t('common.edit')}
-                  </Button>
-                )}
-                {invoice.status === 'draft' && canIssue && (
-                  <Button
-                    size="sm"
-                    className="h-9 rounded-full px-4 gap-1.5 shadow-2xs"
-                    onClick={() => setDialog('issue')}
-                  >
-                    <Send className="size-4" />
-                    {t('invoices.issue.action')}
-                  </Button>
-                )}
-                {invoice.status === 'sent' && canIssue && (
-                  <Button
-                    size="sm"
-                    className="h-9 rounded-full px-4 gap-1.5 shadow-2xs"
-                    onClick={() => setDialog('pay')}
-                  >
-                    <CircleCheck className="size-4" />
-                    {t('invoices.markPaid')}
-                  </Button>
-                )}
-                {invoice.status === 'sent' && canRevise && invoice.type !== 'proforma' && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-9 rounded-full px-4 gap-1.5"
-                    onClick={() => setDialog('revise')}
-                  >
-                    <History className="size-4" />
-                    {t('invoices.revise.action')}
-                  </Button>
-                )}
-                <DownloadPdfButton invoice={invoice} />
-                {invoice.status === 'draft' && canDelete && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-9 rounded-full px-4 gap-1.5 text-destructive hover:text-destructive"
-                    onClick={() => setDialog('delete')}
-                  >
-                    <Trash2 className="size-4" />
-                    {t('common.delete')}
-                  </Button>
-                )}
-              </div>
-            </div>
 
             {/* Banner Void & Tautan ke Revisi Penerus */}
             {invoice.status === 'void' && (
@@ -709,11 +714,6 @@ export default function InvoiceDetailPage() {
           </Tabs>
 
           {/* Dialog Aksi Siklus Hidup Invoice */}
-          <InvoiceBuilderDialog
-            open={dialog === 'edit'}
-            onOpenChange={(o) => !o && close()}
-            invoice={invoice}
-          />
           <IssueDialog
             invoice={invoice}
             open={dialog === 'issue'}

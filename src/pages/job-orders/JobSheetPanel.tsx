@@ -4,22 +4,23 @@
  * @description Panel daftar item pekerjaan & biaya (Job Sheet) untuk satu Job
  *              Order, mendukung visibilitas berbasis kapabilitas (`costs.view`,
  *              `jobitems.create`, `jobitems.price`, `attachments.manage`), tampilan
- *              tabel penuh di desktop serta kartu bertumpuk di mobile, plus
- *              informasi kru, rumus tarif maritim, diskon item, FX biaya, dan
- *              mode handling fee terpisah.
+ *              tabel penuh di desktop serta kartu bertumpuk di mobile, dan
+ *              navigasi ke halaman formulir item (`/job-orders/:id/items/new` &
+ *              `/job-orders/:id/items/:itemId/edit`).
  *
  * ALUR KERJA (JOB SHEET FLOW):
  * 1. Memuat daftar item job sheet dan metadata total dari `GET /job-orders/{id}/items`.
  * 2. Merender tabel 10–12 kolom di desktop (`md:block`) dengan menu aksi sticky
  *    dan kartu bertumpuk di mobile (`md:hidden`) agar bebas gulir horizontal.
- * 3. Mengelola modal Tambah/Ubah Item (`JobSheetItemDialog`), modal Lampiran
- *    (`JobSheetAttachmentsDialog`), dan dialog konfirmasi hapus (`AlertDialog`).
+ * 3. Mengarahkan aksi Tambah & Ubah ke halaman formulir khusus, serta menjaga
+ *    `JobSheetAttachmentsDialog` dan `<AlertDialog>` hapus sebagai overlay ringan.
  * 4. Menyegarkan query `job-order-items`, `job-orders`, dan `billing-summary`
  *    setiap kali terjadi perubahan item atau lampiran.
  * ============================================================================
  */
 
 import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -75,7 +76,6 @@ import {
 } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import JobSheetAttachmentsDialog from './JobSheetAttachmentsDialog'
-import JobSheetItemDialog from './JobSheetItemDialog'
 
 // ============================================================================
 // 1. DEFINISI TIPE DATA & KONSTANTA (TYPES & STATUS MAPS)
@@ -96,8 +96,6 @@ const STATUS_CLASS: Record<PricingStatus, string> = {
     'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200',
 }
 
-type DialogState = { mode: 'add' } | { mode: 'edit'; item: JobOrderItem } | null
-
 // ============================================================================
 // 2. KOMPONEN UTAMA (JOB SHEET PANEL)
 // ============================================================================
@@ -114,13 +112,13 @@ export default function JobSheetPanel({
   // --- A. State, Kapabilitas & Query Data ---
   const { t, i18n } = useTranslation()
   const isId = i18n.language?.startsWith('id')
+  const navigate = useNavigate()
   const qc = useQueryClient()
   const canAdd = useCan('jobitems.create')
   const canPrice = useCan('jobitems.price')
   const canSeeCost = useCan('costs.view')
   const canAttach = useCan('attachments.manage')
 
-  const [dialog, setDialog] = useState<DialogState>(null)
   const [deleteTarget, setDeleteTarget] = useState<JobOrderItem | null>(null)
   const [attachmentsFor, setAttachmentsFor] = useState<string | null>(null)
 
@@ -180,10 +178,12 @@ export default function JobSheetPanel({
         </div>
         {canAdd && jobOrder.status !== 'lost' && (
           <Button
-            onClick={() => setDialog({ mode: 'add' })}
+            asChild
             className="h-9 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-gold-600"
           >
-            <Plus className="mr-1.5 size-4" /> {t('jobSheet.addItem')}
+            <Link to={`/job-orders/${jobOrder.id}/items/new`}>
+              <Plus className="mr-1.5 size-4" /> {t('jobSheet.addItem')}
+            </Link>
           </Button>
         )}
       </div>
@@ -389,7 +389,9 @@ export default function JobSheetPanel({
                       <DropdownMenuContent align="end">
                         {canEdit && (
                           <DropdownMenuItem
-                            onClick={() => setDialog({ mode: 'edit', item })}
+                            onClick={() =>
+                              navigate(`/job-orders/${jobOrder.id}/items/${item.id}/edit`)
+                            }
                           >
                             <Pencil className="mr-2 size-4" /> {t('common.edit')}
                           </DropdownMenuItem>
@@ -484,7 +486,11 @@ export default function JobSheetPanel({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       {canEdit && (
-                        <DropdownMenuItem onClick={() => setDialog({ mode: 'edit', item })}>
+                        <DropdownMenuItem
+                          onClick={() =>
+                            navigate(`/job-orders/${jobOrder.id}/items/${item.id}/edit`)
+                          }
+                        >
                           <Pencil className="mr-2 size-4" /> {t('common.edit')}
                         </DropdownMenuItem>
                       )}
@@ -602,21 +608,6 @@ export default function JobSheetPanel({
             </p>
           )}
         </div>
-      )}
-
-      {dialog && (
-        <JobSheetItemDialog
-          jobOrder={jobOrder}
-          item={dialog.mode === 'edit' ? dialog.item : null}
-          canAdd={canAdd}
-          canPrice={canPrice}
-          canSeeCost={canSeeCost}
-          onClose={() => setDialog(null)}
-          onSaved={() => {
-            setDialog(null)
-            refresh()
-          }}
-        />
       )}
 
       <JobSheetAttachmentsDialog

@@ -28,6 +28,7 @@ import { getErrorMessage } from '@/lib/errors'
 import { useDirty } from '@/hooks/use-dirty'
 import { useCan } from '@/store/auth'
 import type { ReferenceRow } from '@/types'
+import PageHeader from '@/components/PageHeader'
 import ResponsiveTable, { type RowAction, type TableColumn } from '@/components/ResponsiveTable'
 import {
   AlertDialog,
@@ -312,22 +313,23 @@ export default function ReferencePage() {
   return (
     <div className="space-y-5">
       {/* Header Halaman */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t(config.titleKey)}</h1>
-          <p className="text-sm text-muted-foreground">{t('common.total', { count: rows.length })}</p>
-        </div>
-        {canAdd && (
-          <Button
-            size="sm"
-            className="h-9 rounded-full px-4 gap-1.5 self-start sm:self-auto shadow-2xs"
-            onClick={openCreate}
-          >
-            <Plus className="size-4" />
-            {t('common.add')}
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        breadcrumbs={[{ label: t(config.titleKey) }]}
+        title={t(config.titleKey)}
+        subtitle={t('common.total', { count: rows.length })}
+        actions={
+          canAdd ? (
+            <Button
+              size="sm"
+              className="h-9 rounded-full px-4 gap-1.5 shadow-2xs"
+              onClick={openCreate}
+            >
+              <Plus className="size-4" />
+              {t('common.add')}
+            </Button>
+          ) : undefined
+        }
+      />
 
       {/* Bar Pencarian */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-2xs">

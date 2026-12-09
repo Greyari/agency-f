@@ -18,6 +18,7 @@
 import { useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Download, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { api } from '@/api/client'
@@ -28,6 +29,7 @@ import { useDirty } from '@/hooks/use-dirty'
 import { useCan } from '@/store/auth'
 import type { InvoiceLineCategory, ServiceItem, ServicePricingType } from '@/types'
 import ResponsiveTable, { type RowAction, type TableColumn } from '@/components/ResponsiveTable'
+import PageHeader from '@/components/PageHeader'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -59,7 +61,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import CatalogPricesDialog from './CatalogPricesDialog'
 
 // ============================================================================
 // 1. DEFINISI TIPE DATA & KONSTANTA (TYPES & CONSTANTS)
@@ -108,6 +109,7 @@ const emptyForm: Form = {
 export default function CatalogPage() {
   // --- A. State, Filter & Hak Akses ---
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const qc = useQueryClient()
   const canManage = useCan('catalog.manage')
   const canSeeFee = useCan('costs.view')
@@ -122,7 +124,6 @@ export default function CatalogPage() {
   const [form, setForm] = useState<Form>(emptyForm)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [deleteTarget, setDeleteTarget] = useState<ServiceItem | null>(null)
-  const [pricesFor, setPricesFor] = useState<ServiceItem | null>(null)
   const [quotationBusy, setQuotationBusy] = useState(false)
   const dirty = useDirty(dialogOpen, form)
 
@@ -286,7 +287,7 @@ export default function CatalogPage() {
             aria-label={t('reference.catalog.pricesOf', { code: item.code })}
             onClick={(e) => {
               e.stopPropagation()
-              setPricesFor(item)
+              navigate(`/reference/catalog/${item.id}/prices`)
             }}
           >
             {item.prices_count}
@@ -326,35 +327,36 @@ export default function CatalogPage() {
   return (
     <div className="space-y-5">
       {/* Header Halaman */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t('reference.serviceItems')}</h1>
-          <p className="text-sm text-muted-foreground">{t('reference.catalog.subtitle')}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-9 rounded-full px-4 gap-1.5"
-            disabled={quotationBusy}
-            onClick={() => void downloadQuotation()}
-          >
-            <Download className="size-4" />
-            {quotationBusy ? t('invoices.downloading') : t('reference.catalog.downloadQuotation')}
-          </Button>
-          {canManage && (
+      <PageHeader
+        breadcrumbs={[{ label: t('reference.serviceItems') }]}
+        title={t('reference.serviceItems')}
+        subtitle={t('reference.catalog.subtitle')}
+        actions={
+          <>
             <Button
+              type="button"
+              variant="outline"
               size="sm"
-              className="h-9 rounded-full px-4 gap-1.5 shadow-2xs"
-              onClick={openCreate}
+              className="h-9 rounded-full px-4 gap-1.5"
+              disabled={quotationBusy}
+              onClick={() => void downloadQuotation()}
             >
-              <Plus className="size-4" />
-              {t('reference.catalog.addItem')}
+              <Download className="size-4" />
+              {quotationBusy ? t('invoices.downloading') : t('reference.catalog.downloadQuotation')}
             </Button>
-          )}
-        </div>
-      </div>
+            {canManage && (
+              <Button
+                size="sm"
+                className="h-9 rounded-full px-4 gap-1.5 shadow-2xs"
+                onClick={openCreate}
+              >
+                <Plus className="size-4" />
+                {t('reference.catalog.addItem')}
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {/* Bar Filter & Pencarian */}
       <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-2xs md:flex-row md:items-center md:justify-between">
@@ -584,14 +586,6 @@ export default function CatalogPage() {
           </form>
         </DialogContent>
       </Dialog>
-
-      {/* Modal Harga Bertanggal Item */}
-      <CatalogPricesDialog
-        item={pricesFor}
-        onClose={() => setPricesFor(null)}
-        canManage={canManage}
-        canSeeFee={canSeeFee}
-      />
 
       {/* Dialog Konfirmasi Hapus Item */}
       <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>

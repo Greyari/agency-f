@@ -2,19 +2,18 @@
  * ============================================================================
  * @file JobOrderBillingCard.tsx
  * @description Kartu ringkasan penagihan Job Order per kategori serta daftar
- *              invoice terkait, lengkap dengan tombol pembuka Invoice Builder.
+ *              invoice terkait, lengkap dengan tautan langsung ke halaman
+ *              Invoice Builder (`/invoices/new?jobOrderId=:id`).
  *
  * ALUR KERJA (BILLING SUMMARY FLOW):
- * 1. Memeriksa kapabilitas `invoices.manage` dan `costs.view`, serta membaca
- *    flag `?newInvoice=1` bila diarahkan dari papan Job Order.
+ * 1. Memeriksa kapabilitas `invoices.manage` dan `costs.view`.
  * 2. Mengambil ringkasan dari `GET /job-orders/{id}/billing-summary`.
  * 3. Merender metrik total tagihan/pendapatan/biaya/laba, rincian kategori
  *    (tabel penuh di desktop & kartu bertumpuk di mobile), serta daftar invoice.
  * ============================================================================
  */
 
-import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ReceiptText } from 'lucide-react'
@@ -37,7 +36,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import InvoiceBuilderDialog from '../invoices/InvoiceBuilderDialog'
 
 // ============================================================================
 // 1. SUB-KOMPONEN METRIK (FIGURE HELPER)
@@ -81,22 +79,11 @@ export default function JobOrderBillingCard({
 }: {
   jobOrder: Pick<JobOrder, 'id' | 'currency' | 'status'>
 }) {
-  // --- A. Kapabilitas, Flag URL & Query Summary ---
+  // --- A. Kapabilitas & Query Summary ---
   const { t } = useTranslation()
   const canCreate = useCan('invoices.manage')
   const canSeeCost = useCan('costs.view')
-  const [params, setParams] = useSearchParams()
   const canStart = canCreate && jobOrder.status !== 'lost'
-
-  // The board's "Create invoice" arrives with ?newInvoice=1: open the builder once, then drop the flag so a reload does not reopen it.
-  const [builderOpen, setBuilderOpen] = useState(
-    () => canStart && params.get('newInvoice') === '1',
-  )
-  useEffect(() => {
-    if (params.has('newInvoice')) setParams({}, { replace: true })
-    // Once, on arrival: the flag is consumed by the lazy state above.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   // [Tahap 1] Muat ringkasan penagihan job order dari API
   const { data, isLoading, isError, refetch } = useQuery({
@@ -126,10 +113,12 @@ export default function JobOrderBillingCard({
         </div>
         {canStart && (
           <Button
-            onClick={() => setBuilderOpen(true)}
+            asChild
             className="h-9 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-gold-600"
           >
-            <ReceiptText className="mr-1.5 size-4" /> {t('board.createInvoice')}
+            <Link to={`/invoices/new?jobOrderId=${jobOrder.id}`}>
+              <ReceiptText className="mr-1.5 size-4" /> {t('board.createInvoice')}
+            </Link>
           </Button>
         )}
       </div>
@@ -341,12 +330,6 @@ export default function JobOrderBillingCard({
           </div>
         </>
       )}
-
-      <InvoiceBuilderDialog
-        open={builderOpen}
-        onOpenChange={setBuilderOpen}
-        jobOrderId={jobOrder.id}
-      />
     </section>
   )
 }

@@ -22,6 +22,7 @@ import { RotateCcw } from 'lucide-react'
 import { api } from '@/api/client'
 import { formatCurrencyAmount } from '@/lib/format'
 import { useCan } from '@/store/auth'
+import PageHeader from '@/components/PageHeader'
 import ResponsiveTable, { type TableColumn } from '@/components/ResponsiveTable'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -193,10 +194,11 @@ export default function RevenuePage() {
   return (
     <div className="space-y-6">
       {/* Header Halaman */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{t('reports.revenueTitle')}</h1>
-        <p className="text-sm text-muted-foreground">{t('reports.revenueSubtitle')}</p>
-      </div>
+      <PageHeader
+        breadcrumbs={[{ label: t('reports.revenueTitle') }]}
+        title={t('reports.revenueTitle')}
+        subtitle={t('reports.revenueSubtitle')}
+      />
 
       {/* Bar Filter Rentang Tanggal */}
       <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-2xs">

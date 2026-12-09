@@ -22,6 +22,7 @@ import { toast } from 'sonner'
 import { Lock } from 'lucide-react'
 import { api } from '@/api/client'
 import { getErrorMessage } from '@/lib/errors'
+import PageHeader from '@/components/PageHeader'
 import { useIsMobile } from '@/hooks/use-mobile'
 import type { PermissionMatrix, Role } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -111,31 +112,32 @@ export default function RolesPage() {
   return (
     <div className="space-y-5">
       {/* Header Halaman & Tombol Discard / Save */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t('roles.title')}</h1>
-          <p className="max-w-2xl text-sm text-muted-foreground">{t('roles.subtitle')}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9 rounded-full px-4"
-            disabled={!dirty || save.isPending}
-            onClick={() => setDraft({})}
-          >
-            {t('roles.discard')}
-          </Button>
-          <Button
-            size="sm"
-            className="h-9 rounded-full px-4 shadow-2xs"
-            disabled={!dirty || save.isPending}
-            onClick={() => save.mutate()}
-          >
-            {save.isPending ? t('common.saving') : t('common.save')}
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        breadcrumbs={[{ label: t('roles.title') }]}
+        title={t('roles.title')}
+        subtitle={t('roles.subtitle')}
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-full px-4"
+              disabled={!dirty || save.isPending}
+              onClick={() => setDraft({})}
+            >
+              {t('roles.discard')}
+            </Button>
+            <Button
+              size="sm"
+              className="h-9 rounded-full px-4 shadow-2xs"
+              disabled={!dirty || save.isPending}
+              onClick={() => save.mutate()}
+            >
+              {save.isPending ? t('common.saving') : t('common.save')}
+            </Button>
+          </>
+        }
+      />
 
       {isLoading && <Skeleton className="h-64 w-full rounded-2xl" />}
       {isError && <QueryError onRetry={() => void refetch()} />}

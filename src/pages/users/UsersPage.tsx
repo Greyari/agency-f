@@ -46,6 +46,7 @@ import { ROLES, roleLabelKey } from '@/lib/roles'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useAuthStore } from '@/store/auth'
 import type { AgencyUser, BatchAction, Paginated } from '@/types'
+import PageHeader from '@/components/PageHeader'
 import ResponsiveTable, { type RowAction, type TableColumn } from '@/components/ResponsiveTable'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -351,51 +352,48 @@ export default function UsersPage() {
   return (
     <div className="space-y-5">
       {/* Header Halaman & Tombol Aksi Pill */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t('users.title')}</h1>
-          {data && (
-            <p className="text-sm text-muted-foreground tabular-nums">
-              {t('common.total', { count: total })}
-            </p>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="h-9 rounded-full px-4 gap-1.5">
-                <Download className="size-4" />
-                {t('users.export')}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => void exportList('csv')}>CSV</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void exportList('xlsx')}>
-                Excel (.xlsx)
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+      <PageHeader
+        breadcrumbs={[{ label: t('users.title') }]}
+        title={t('users.title')}
+        subtitle={data ? t('common.total', { count: total }) : undefined}
+        actions={
+          <>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-9 rounded-full px-4 gap-1.5">
+                  <Download className="size-4" />
+                  {t('users.export')}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => void exportList('csv')}>CSV</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void exportList('xlsx')}>
+                  Excel (.xlsx)
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
 
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9 rounded-full px-4 gap-1.5"
-            onClick={() => setImportOpen(true)}
-          >
-            <Upload className="size-4" />
-            {t('users.import.open')}
-          </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-full px-4 gap-1.5"
+              onClick={() => setImportOpen(true)}
+            >
+              <Upload className="size-4" />
+              {t('users.import.open')}
+            </Button>
 
-          <Button
-            size="sm"
-            className="h-9 rounded-full px-4 gap-1.5 shadow-2xs"
-            onClick={openCreate}
-          >
-            <Plus className="size-4" />
-            {t('users.addUser')}
-          </Button>
-        </div>
-      </div>
+            <Button
+              size="sm"
+              className="h-9 rounded-full px-4 gap-1.5 shadow-2xs"
+              onClick={openCreate}
+            >
+              <Plus className="size-4" />
+              {t('users.addUser')}
+            </Button>
+          </>
+        }
+      />
 
       {/* Bar Filter & Pencarian */}
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-2xs">
