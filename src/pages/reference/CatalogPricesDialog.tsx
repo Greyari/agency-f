@@ -22,7 +22,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { api } from '@/api/client'
-import { CURRENCIES, type Currency } from '@/lib/currency'
+import { type Currency } from '@/lib/currency'
 import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
 import { formatAmount, formatDate } from '@/lib/format'
 import { clientLookup } from '@/lib/lookups'
@@ -130,13 +130,14 @@ export default function CatalogPricesDialog({
   const [deleteTarget, setDeleteTarget] = useState<ServiceItemPrice | null>(null)
   const dirty = useDirty(formOpen, form)
 
-  // [Tahap 1] Muat harga item di bawah prefix ['service-items'] agar hitungan harga ikut segar saat invalidasi
-  const { data: prices = [], isLoading, isError, refetch } = useQuery({
+  // [Tahap 1] Muat harga item di bawah prefix ['service-items'] (patokan USD sesuai template PDF)
+  const { data: allPrices = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['service-items', item?.id, 'prices'],
     enabled: !!item,
     queryFn: async () =>
       (await api.get<{ data: ServiceItemPrice[] }>(`/service-items/${item!.id}/prices`)).data.data,
   })
+  const prices = allPrices.filter((p) => p.currency === 'USD')
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['service-items'] })
@@ -316,9 +317,7 @@ export default function CatalogPricesDialog({
       <Dialog open={!!item} onOpenChange={(o) => !o && onClose()}>
         <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader>
-            <DialogTitle>
-              {item ? t('reference.catalog.pricesTitle', { code: item.code, name: item.name }) : ''}
-            </DialogTitle>
+            <DialogTitle>{item ? `Aturan Harga · ${item.name}` : ''}</DialogTitle>
             <DialogDescription>
               {item ? t(`reference.catalog.pricingType.${item.pricing_type}`) : ''}
             </DialogDescription>
@@ -359,7 +358,7 @@ export default function CatalogPricesDialog({
             <DialogTitle>
               {editing ? t('reference.catalog.editPrice') : t('reference.catalog.addPrice')}
             </DialogTitle>
-            <DialogDescription>{item ? `${item.code} · ${item.name}` : ''}</DialogDescription>
+            <DialogDescription>{item ? item.name : ''}</DialogDescription>
           </DialogHeader>
           <form
             className="grid gap-4"
@@ -388,18 +387,15 @@ export default function CatalogPricesDialog({
               <div className="grid gap-2">
                 <Label htmlFor="price-currency">{t('reference.catalog.currency')} *</Label>
                 <Select
-                  value={form.currency}
+                  value="USD"
+                  disabled
                   onValueChange={(v) => setForm((f) => ({ ...f, currency: v as Currency }))}
                 >
                   <SelectTrigger id="price-currency" aria-invalid={!!fieldErrors.currency}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {CURRENCIES.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {c}
-                      </SelectItem>
-                    ))}
+                    <SelectItem value="USD">USD</SelectItem>
                   </SelectContent>
                 </Select>
                 <FieldError message={fieldErrors.currency} />

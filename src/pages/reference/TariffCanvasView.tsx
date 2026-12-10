@@ -1,22 +1,16 @@
 /**
  * ============================================================================
  * @file TariffCanvasView.tsx
- * @description Kanvas interaktif tak terbatas (`@xyflow/react`) untuk Daftar Tarif
- *              PT. AST: simpul akar General Quotation terhubung ke Bagian I, II,
- *              III serta tabel jadwal resmi 8-Tier Escort Tug BP Batam
- *              (`GR (Gross Ton)`), pengeditan inline `multiplier_pct` (`100%`/`50%`),
- *              menu klik-kanan tambah item tarif ke bagian mana saja, laci Inspektor
- *              Tarif di sisi kanan, serta fallback mobile (`<768px`) responsif.
- *
- * ALUR KERJA (CODE FLOW):
- * 1. Pengelompokan & Layout Node: Memetakan `items` (`ServiceItem[]`) ke 3 simpul
- *    bagian (`I`, `II`, `III`), simpul akar AST, dan simpul jadwal Escort Tug
- *    BP Batam 8-tier dengan posisi node yang persisten selama drag.
- * 2. Mutasi Formula & Tarif: Mengirim `PUT /service-items/{id}` untuk pembaruan
- *    inline `multiplier_pct` maupun penyuntingan `formulaConfig` / `defaultFeePct`
- *    dari Inspektor Tarif, lalu menginvalidasi cache `['service-items']`.
- * 3. Responsivitas Mobile: Pada layar `<768px`, menampilkan daftar kartu terstruktur
- *    per bagian + modal Inspektor tanpa overflow horizontal.
+ * @description Kanvas interaktif (`@xyflow/react`) untuk Daftar Tarif PT. AST
+ *              sesuai patokan General Quotation PDF (patokan USD saja):
+ *              - Simpul akar General Quotation terhubung ke Bagian I, II, III
+ *                serta tabel 8-Tier Escort Tug BP Batam.
+ *              - Sub-item dan rumus tampil langsung di bawah baris induknya.
+ *              - Saat item diklik, panel di samping kanvas menampilkan rincian
+ *                perhitungan langkah demi langkah ("berapa × berapa = hasil"),
+ *                simulasi interaktif, dan form edit harga USD / parameter rumus
+ *                langsung di tempat (tanpa modal tabel, tanpa Diskon, tanpa
+ *                Valid From, tanpa Kode/Satuan).
  * ============================================================================
  */
 
@@ -42,14 +36,14 @@ import {
 import { toast } from 'sonner'
 import {
   Anchor,
+  Calculator,
   Download,
-  ExternalLink,
-  Pencil,
   Percent,
   Plus,
   Save,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react'
 import { api } from '@/api/client'
@@ -68,75 +62,45 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  CUSTOM_FORMULA_VARIABLES,
+  QUOTATION_SECTIONS,
+  SECTION_TITLES,
+  buildPdfSectionGroups,
+  buildStepByStepCalculation,
+  getEffectiveEscortTiers,
+  getEffectiveVtsTiers,
+  getFormulaLines,
+  getGeneralUsdPrice,
+  getPricingMethodLabel,
+  getPrimaryRateLabel,
+  hasMultiplier,
+  isFormulaItem,
+  readMultiplierPct,
+  type EscortTierRow,
+  type TariffGroupRow,
+  type TariffSubEntry,
+  type VtsTierRow,
+} from './tariffStructure'
 
 // ============================================================================
-// 1. KONSTANTA JADWAL RESMI BP BATAM & HELPER FORMULA (CONSTANTS & HELPERS)
+// 1. KONSTANTA POSISI & TIPE DATA SIMPUL (NODE POSITIONS & TYPES)
 // ============================================================================
-
-const QUOTATION_SECTIONS: QuotationSection[] = ['I', 'II', 'III']
-
-const BP_BATAM_ESCORT_TIERS = [
-  { label: '0 – 3,500 GR', foreignFixed: '3062400', foreignVar: '120', domesticFixed: '481500', domesticVar: '10' },
-  { label: '3,501 – 8,000 GR', foreignFixed: '7431600', foreignVar: '120', domesticFixed: '750000', domesticVar: '10' },
-  { label: '8,001 – 14,000 GR', foreignFixed: '11233200', foreignVar: '120', domesticFixed: '1166000', domesticVar: '10' },
-  { label: '14,001 – 18,000 GR', foreignFixed: '14902800', foreignVar: '120', domesticFixed: '1577500', domesticVar: '10' },
-  { label: '18,001 – 26,000 GR', foreignFixed: '23047200', foreignVar: '120', domesticFixed: '2333000', domesticVar: '10' },
-  { label: '26,001 – 40,000 GR', foreignFixed: '24486000', foreignVar: '120', domesticFixed: '2660500', domesticVar: '10' },
-  { label: '40,001 – 75,000 GR', foreignFixed: '25786400', foreignVar: '120', domesticFixed: '3031000', domesticVar: '10' },
-  { label: '> 75,000 GR', foreignFixed: '30927600', foreignVar: '120', domesticFixed: '3616500', domesticVar: '10' },
-] as const
 
 const INITIAL_POSITIONS: Record<string, { x: number; y: number }> = {
-  root: { x: 420, y: 20 },
-  'sec-I': { x: 20, y: 220 },
-  'sec-II': { x: 430, y: 220 },
-  'sec-III': { x: 840, y: 220 },
-  'escort-tiers': { x: 20, y: 740 },
+  root: { x: 520, y: 16 },
+  'sec-I': { x: 16, y: 200 },
+  'sec-II': { x: 510, y: 200 },
+  'sec-III': { x: 1004, y: 200 },
+  'escort-tiers': { x: 16, y: 760 },
 }
-
-const isFormulaItem = (item: ServiceItem) =>
-  item.pricing_type === 'gt_block_rate' ||
-  item.pricing_type === 'fixed_plus_gt_min' ||
-  item.pricing_type === 'tiered_gt_flat' ||
-  item.pricing_type === 'tiered_gt_hourly'
-
-const readMultiplierPct = (cfg?: FormulaConfig | null): string => {
-  if (!cfg || cfg.multiplier_pct === undefined || cfg.multiplier_pct === null || cfg.multiplier_pct === '') {
-    return '100'
-  }
-  return String(cfg.multiplier_pct)
-}
-
-function buildFormulaPreview(item: ServiceItem): string | null {
-  const cfg = item.formula_config ?? {}
-  const mult = readMultiplierPct(cfg)
-  switch (item.pricing_type) {
-    case 'gt_block_rate':
-      return `${String(cfg.period_days ?? 10)}d block × GR (Gross Ton) × ${String(cfg.rate_per_gt ?? '—')} × ${mult}%`
-    case 'fixed_plus_gt_min':
-      return `Fixed ${String(cfg.fixed_fee ?? '—')} + GR (Gross Ton) × ${String(cfg.var_rate ?? '—')} × ${mult}% (min ${String(cfg.min_per_trip ?? '—')})`
-    case 'tiered_gt_hourly':
-      return `8-Tier GR (Gross Ton) × ${mult}% (min ${String(cfg.min_hours_per_way ?? '2.17')}h/way)`
-    case 'tiered_gt_flat':
-      return `${Array.isArray(cfg.tiers) ? cfg.tiers.length : 3} GR (Gross Ton) tiers × ${mult}%`
-    case 'cost_plus_percent':
-      return item.default_fee_pct ? `Cost + ${item.default_fee_pct}% handling` : 'Cost + handling fee %'
-    default:
-      return null
-  }
-}
-
-// ============================================================================
-// 2. DEFINISI TIPE PROPS & DATA SIMPUL CANVAS (TYPES)
-// ============================================================================
 
 export interface TariffCanvasViewProps {
   items: ServiceItem[]
   canManage: boolean
   canSeeFee: boolean
   onAddItem: (section: QuotationSection) => void
-  onEditItem: (item: ServiceItem) => void
-  onOpenPrices: (item: ServiceItem) => void
+  onDeleteItem: (item: ServiceItem) => void
   onDownloadQuotation: () => void
   quotationBusy: boolean
 }
@@ -150,14 +114,13 @@ type RootNodeData = {
 
 type SectionNodeData = {
   section: QuotationSection
-  items: ServiceItem[]
+  groups: TariffGroupRow[]
+  itemCount: number
   selectedItemId: string | null
   canManage: boolean
-  canSeeFee: boolean
   savingItemId: string | null
   onSelectItem: (item: ServiceItem) => void
   onAddItem: (section: QuotationSection) => void
-  onOpenPrices: (item: ServiceItem) => void
   onQuickMultiplier: (item: ServiceItem, nextPct: string) => void
 }
 
@@ -173,16 +136,195 @@ type TariffNode =
   | Node<EscortNodeData, 'escortTableNode'>
 
 // ============================================================================
+// 2. SUB-KOMPONEN RENDER BARIS ITEM & SUB-ITEM (ROW RENDERERS)
+// ============================================================================
+
+function CanvasLeafItem({
+  item,
+  prefix,
+  label,
+  subtitle,
+  rateOverride,
+  note,
+  selected,
+  canManage,
+  savingItemId,
+  onSelect,
+  onQuickMultiplier,
+  compact = false,
+}: {
+  item: ServiceItem
+  prefix?: string
+  label: string
+  subtitle?: string
+  rateOverride?: string
+  note?: string
+  selected: boolean
+  canManage: boolean
+  savingItemId: string | null
+  onSelect: (item: ServiceItem) => void
+  onQuickMultiplier: (item: ServiceItem, nextPct: string) => void
+  compact?: boolean
+}) {
+  const rateText = getPrimaryRateLabel(item, rateOverride)
+  const formulaLines = getFormulaLines(item)
+  const showMultPill = hasMultiplier(item)
+  const mult = readMultiplierPct(item.formula_config)
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => onSelect(item)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onSelect(item)
+        }
+      }}
+      className={`rounded-lg border transition-colors cursor-pointer ${
+        compact ? 'px-2 py-1.5' : 'px-2.5 py-2'
+      } ${
+        selected
+          ? 'border-foreground bg-accent/80 ring-1 ring-foreground/20'
+          : 'border-transparent hover:border-border hover:bg-muted/40'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1 flex items-baseline gap-1.5">
+          {prefix && (
+            <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
+              {prefix}
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-medium leading-snug text-foreground break-words">
+              {label}
+            </div>
+            {subtitle && (
+              <div className="text-[11px] italic text-muted-foreground leading-snug mt-0.5">
+                {subtitle}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {showMultPill && (
+            <button
+              type="button"
+              disabled={!canManage || savingItemId === item.id}
+              onClick={(e) => {
+                e.stopPropagation()
+                const nextPct = mult === '100' ? '50' : '100'
+                onQuickMultiplier(item, nextPct)
+              }}
+              title={canManage ? 'Toggle 100% / 50%' : `${mult}%`}
+              className="inline-flex items-center gap-0.5 rounded-full border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] font-semibold hover:bg-accent disabled:opacity-60"
+            >
+              <Percent className="size-2.5" />
+              {mult}%
+            </button>
+          )}
+          <span className="font-mono text-[11px] font-semibold text-foreground tabular-nums whitespace-nowrap">
+            {rateText}
+          </span>
+        </div>
+      </div>
+
+      {/* Rumus perhitungan langsung di bawah baris */}
+      {formulaLines.length > 0 && (
+        <div className="mt-1.5 ml-4 rounded-md bg-muted/60 px-2 py-1 space-y-0.5 border border-border/50">
+          {formulaLines.map((line, idx) => (
+            <div
+              key={idx}
+              className="font-mono text-[10px] text-foreground/85 leading-snug break-words"
+            >
+              {line}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {note && (
+        <div className="mt-1 ml-4 text-[10px] italic text-muted-foreground leading-snug">
+          {note}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CanvasSubEntryList({
+  entries,
+  selectedItemId,
+  canManage,
+  savingItemId,
+  onSelectItem,
+  onQuickMultiplier,
+}: {
+  entries: TariffSubEntry[]
+  selectedItemId: string | null
+  canManage: boolean
+  savingItemId: string | null
+  onSelectItem: (item: ServiceItem) => void
+  onQuickMultiplier: (item: ServiceItem, nextPct: string) => void
+}) {
+  return (
+    <div className="mt-1 ml-3.5 space-y-0.5 border-l border-border/80 pl-2">
+      {entries.map((sub) => {
+        if (sub.children && sub.children.length > 0) {
+          return (
+            <div key={sub.key} className="py-1">
+              <div className="flex items-baseline gap-1.5 px-2 text-xs font-medium text-foreground">
+                {sub.prefix && (
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    {sub.prefix}
+                  </span>
+                )}
+                <span>{sub.label}</span>
+              </div>
+              <CanvasSubEntryList
+                entries={sub.children}
+                selectedItemId={selectedItemId}
+                canManage={canManage}
+                savingItemId={savingItemId}
+                onSelectItem={onSelectItem}
+                onQuickMultiplier={onQuickMultiplier}
+              />
+            </div>
+          )
+        }
+        if (!sub.item) return null
+        return (
+          <CanvasLeafItem
+            key={sub.key}
+            item={sub.item}
+            prefix={sub.prefix}
+            label={sub.label}
+            rateOverride={sub.rateLabelOverride}
+            note={sub.note}
+            selected={sub.item.id === selectedItemId}
+            canManage={canManage}
+            savingItemId={savingItemId}
+            onSelect={onSelectItem}
+            onQuickMultiplier={onQuickMultiplier}
+            compact
+          />
+        )
+      })}
+    </div>
+  )
+}
+
+// ============================================================================
 // 3. KOMPONEN SIMPUL REACT FLOW KUSTOM (CUSTOM CANVAS NODES)
 // ============================================================================
 
-/**
- * Simpul akar General Quotation PT. AST dengan ringkasan 3 bagian dan unduh PDF.
- */
 function RootQuotationNode({ data }: NodeProps<Node<RootNodeData, 'rootNode'>>) {
   const { t } = useTranslation()
   return (
-    <div className="w-[340px] rounded-2xl border-2 border-primary/80 bg-card text-card-foreground shadow-md">
+    <div className="w-[360px] rounded-2xl border-2 border-primary/80 bg-card text-card-foreground shadow-md">
       <div className="p-4 space-y-3">
         <div className="flex items-start gap-3">
           <img
@@ -191,9 +333,11 @@ function RootQuotationNode({ data }: NodeProps<Node<RootNodeData, 'rootNode'>>) 
             className="h-9 w-9 shrink-0 rounded-lg border border-border object-contain bg-background p-1"
           />
           <div className="min-w-0 flex-1">
-            <div className="font-bold text-sm tracking-tight">{t('reference.catalog.rootTitle')}</div>
+            <div className="font-bold text-sm tracking-tight">
+              {t('reference.catalog.rootTitle')}
+            </div>
             <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">
-              {t('reference.catalog.rootSubtitle')}
+              Patokan Tarif Master (USD) · General Quotation
             </p>
           </div>
         </div>
@@ -209,7 +353,7 @@ function RootQuotationNode({ data }: NodeProps<Node<RootNodeData, 'rootNode'>>) 
             III: {data.counts.III}
           </Badge>
           <span className="ml-auto font-mono text-muted-foreground tabular-nums">
-            {data.totalItems} items
+            {data.totalItems} item
           </span>
         </div>
 
@@ -234,13 +378,10 @@ function RootQuotationNode({ data }: NodeProps<Node<RootNodeData, 'rootNode'>>) 
   )
 }
 
-/**
- * Simpul satu bagian Quotation (`I`, `II`, `III`) berisi daftar baris tarif interaktif.
- */
 function SectionTariffNode({ data }: NodeProps<Node<SectionNodeData, 'sectionNode'>>) {
   const { t } = useTranslation()
   return (
-    <div className="w-[380px] rounded-2xl border border-border bg-card text-card-foreground shadow-sm overflow-hidden">
+    <div className="w-[465px] rounded-2xl border border-border bg-card text-card-foreground shadow-sm overflow-hidden">
       <Handle
         type="target"
         position={Position.Top}
@@ -252,14 +393,10 @@ function SectionTariffNode({ data }: NodeProps<Node<SectionNodeData, 'sectionNod
           <Badge variant="default" className="font-mono text-xs shrink-0">
             {data.section}
           </Badge>
-          <span className="text-xs font-semibold truncate">
-            {t(`reference.catalog.sectionsShort.${data.section}`)}
-          </span>
+          <span className="text-xs font-semibold truncate">{SECTION_TITLES[data.section]}</span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-[11px] text-muted-foreground tabular-nums">
-            {data.items.length}
-          </span>
+          <span className="text-[11px] text-muted-foreground tabular-nums">{data.itemCount}</span>
           {data.canManage && (
             <Button
               type="button"
@@ -275,106 +412,68 @@ function SectionTariffNode({ data }: NodeProps<Node<SectionNodeData, 'sectionNod
         </div>
       </div>
 
-      <div className="nodrag nowheel max-h-[380px] overflow-y-auto divide-y divide-border/60 p-2 space-y-1">
-        {data.items.length === 0 ? (
+      <div className="nodrag nowheel max-h-[500px] overflow-y-auto divide-y divide-border/50 p-2 space-y-1">
+        {data.groups.length === 0 ? (
           <div className="py-6 text-center text-xs text-muted-foreground">
             {t('reference.catalog.noItems')}
           </div>
         ) : (
-          data.items.map((item) => {
-            const selected = item.id === data.selectedItemId
-            const formulaPreview = buildFormulaPreview(item)
-            const mult = readMultiplierPct(item.formula_config)
-            const showMultPill = isFormulaItem(item)
-
-            return (
-              <div
-                key={item.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => data.onSelectItem(item)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    data.onSelectItem(item)
-                  }
-                }}
-                className={`rounded-xl border p-2.5 transition-colors cursor-pointer ${
-                  selected
-                    ? 'border-foreground bg-accent/70 ring-1 ring-foreground/20'
-                    : 'border-transparent hover:border-border hover:bg-muted/40'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono text-[11px] font-semibold text-foreground">
-                        {item.code}
-                      </span>
-                      {!item.is_active && (
-                        <Badge variant="outline" className="text-[10px] py-0">
-                          {t('common.inactive')}
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="text-xs font-medium leading-snug mt-0.5 break-words">
-                      {item.name}
-                    </div>
+          data.groups.map((group) => {
+            if (group.subEntries && group.subEntries.length > 0) {
+              return (
+                <div key={group.key} className="pt-1.5 pb-1 first:pt-0">
+                  <div className="flex items-baseline gap-1.5 px-2.5 py-1">
+                    <span className="text-[11px] font-bold text-foreground shrink-0">
+                      {group.number}
+                    </span>
+                    <span className="text-xs font-semibold text-foreground leading-snug">
+                      {group.title}
+                    </span>
                   </div>
-
-                  {item.pricing_type !== 'ad_hoc' && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      aria-label={t('reference.catalog.pricesOf', { code: item.code })}
-                      className="h-6 rounded-full px-2 text-[10px] tabular-nums shrink-0"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        data.onOpenPrices(item)
-                      }}
-                    >
-                      {item.prices_count} {t('reference.catalog.prices').toLowerCase()}
-                    </Button>
-                  )}
+                  <CanvasSubEntryList
+                    entries={group.subEntries}
+                    selectedItemId={data.selectedItemId}
+                    canManage={data.canManage}
+                    savingItemId={data.savingItemId}
+                    onSelectItem={data.onSelectItem}
+                    onQuickMultiplier={data.onQuickMultiplier}
+                  />
                 </div>
+              )
+            }
 
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <Badge variant="outline" className="text-[10px] font-normal py-0">
-                    {t(`reference.catalog.pricingType.${item.pricing_type}`)}
-                  </Badge>
-                  {showMultPill && (
-                    <button
-                      type="button"
-                      disabled={!data.canManage || data.savingItemId === item.id}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        const nextPct = mult === '100' ? '50' : '100'
-                        data.onQuickMultiplier(item, nextPct)
-                      }}
-                      title={
-                        data.canManage
-                          ? 'Toggle 100% / 50% multiplier'
-                          : `${mult}% multiplier`
-                      }
-                      className="inline-flex items-center gap-0.5 rounded-full border border-border bg-background px-2 py-0.5 font-mono text-[10px] font-semibold hover:bg-accent disabled:opacity-60"
-                    >
-                      <Percent className="size-2.5" />
-                      {mult}%
-                    </button>
-                  )}
-                  {data.canSeeFee &&
-                    item.pricing_type === 'cost_plus_percent' &&
-                    item.default_fee_pct && (
-                      <span className="font-mono text-[10px] text-muted-foreground">
-                        +{item.default_fee_pct}%
-                      </span>
-                    )}
-                </div>
-
-                {formulaPreview && (
-                  <div className="mt-1 font-mono text-[10px] text-muted-foreground leading-snug break-words">
-                    {formulaPreview}
+            if (!group.item) return null
+            return (
+              <div key={group.key} className="pt-1 first:pt-0">
+                <CanvasLeafItem
+                  item={group.item}
+                  prefix={group.number}
+                  label={group.title}
+                  subtitle={group.subtitle}
+                  rateOverride={group.rateLabelOverride}
+                  note={group.note}
+                  selected={group.item.id === data.selectedItemId}
+                  canManage={data.canManage}
+                  savingItemId={data.savingItemId}
+                  onSelect={data.onSelectItem}
+                  onQuickMultiplier={data.onQuickMultiplier}
+                />
+                {group.staticSubs && group.staticSubs.length > 0 && (
+                  <div className="mt-0.5 ml-6 mb-1 space-y-0.5 border-l border-border/70 pl-2">
+                    {group.staticSubs.map((s) => (
+                      <div
+                        key={s.prefix + s.label}
+                        className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground"
+                      >
+                        <span>
+                          <span className="font-medium mr-1">{s.prefix}</span>
+                          {s.label}
+                        </span>
+                        <span className="font-mono text-[10px] italic shrink-0">
+                          {s.rateText}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -395,9 +494,6 @@ function SectionTariffNode({ data }: NodeProps<Node<SectionNodeData, 'sectionNod
   )
 }
 
-/**
- * Simpul tabel 8 tingkat tarif Escort / Assist Tug BP Batam (`GR (Gross Ton)`).
- */
 function EscortTiersNode({ data }: NodeProps<Node<EscortNodeData, 'escortTableNode'>>) {
   const { t } = useTranslation()
   const selected = !!data.escortItem && data.escortItem.id === data.selectedItemId
@@ -412,7 +508,7 @@ function EscortTiersNode({ data }: NodeProps<Node<EscortNodeData, 'escortTableNo
           data.onSelectEscort()
         }
       }}
-      className={`w-[540px] rounded-2xl border bg-card text-card-foreground shadow-sm overflow-hidden cursor-pointer ${
+      className={`w-[580px] rounded-2xl border bg-card text-card-foreground shadow-sm overflow-hidden cursor-pointer ${
         selected ? 'border-foreground ring-1 ring-foreground/20' : 'border-border'
       }`}
     >
@@ -425,41 +521,34 @@ function EscortTiersNode({ data }: NodeProps<Node<EscortNodeData, 'escortTableNo
         <div className="flex items-center gap-2">
           <Anchor className="size-4 text-foreground shrink-0" />
           <div>
-            <div className="text-xs font-semibold">{t('reference.catalog.escortNodeTitle')}</div>
+            <div className="text-xs font-semibold">
+              Jasa Layanan Tarif Tunda Kapal di Perairan Wajib Pandu
+            </div>
             <div className="text-[11px] text-muted-foreground">
-              {t('reference.catalog.escortNodeSubtitle')}
+              (2.17 × Fixed Rate IDR) + (2.17 × Variable Rate IDR × GT) · Min. 2.17 hours/way
             </div>
           </div>
         </div>
-        {data.escortItem && (
-          <Badge variant="outline" className="font-mono text-[10px]">
-            × {readMultiplierPct(data.escortItem.formula_config)}%
-          </Badge>
-        )}
       </div>
 
       <div className="nodrag p-3 overflow-x-auto">
         <table className="w-full text-[11px]">
           <thead>
             <tr className="border-b border-border/70 text-muted-foreground">
-              <th className="py-1 text-left font-medium">{t('reference.catalog.tierRange')}</th>
-              <th className="py-1 text-right font-medium">
-                {t('reference.catalog.foreignTariff')}
-              </th>
-              <th className="py-1 text-right font-medium">
-                {t('reference.catalog.domesticTariff')}
-              </th>
+              <th className="py-1 text-left font-medium">Gross Tonage (GT)</th>
+              <th className="py-1 text-right font-medium">{t('reference.catalog.foreignTariff')}</th>
+              <th className="py-1 text-right font-medium">{t('reference.catalog.domesticTariff')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50 font-mono tabular-nums">
-            {BP_BATAM_ESCORT_TIERS.map((tier) => (
+            {getEffectiveEscortTiers(data.escortItem).map((tier) => (
               <tr key={tier.label}>
                 <td className="py-1 pr-2 font-sans font-medium">{tier.label}</td>
                 <td className="py-1 text-right">
-                  {Number(tier.foreignFixed).toLocaleString()} + {tier.foreignVar}/GR
+                  Rp {tier.foreign_fixed.toLocaleString('de-DE')} + {tier.foreign_var}/GT
                 </td>
                 <td className="py-1 text-right">
-                  {Number(tier.domesticFixed).toLocaleString()} + {tier.domesticVar}/GR
+                  Rp {tier.domestic_fixed.toLocaleString('de-DE')} + {tier.domestic_var}/GT
                 </td>
               </tr>
             ))}
@@ -477,37 +566,31 @@ const NODE_TYPES: NodeTypes = {
 }
 
 // ============================================================================
-// 4. KOMPONEN INSPEKTOR TARIF (INSPECTOR FORM PANEL)
+// 4. PANEL PERHITUNGAN & EDIT LANGSUNG DI SAMPING KANVAS (INLINE INSPECTOR)
 // ============================================================================
 
-/**
- * Form Inspektor Tarif untuk mengubah nama, unit, `multiplier_pct`, dan parameter `formula_config`.
- */
 function TariffInspectorContent({
   item,
   canManage,
   canSeeFee,
-  onEditItem,
-  onOpenPrices,
+  onDeleteItem,
   onClose,
 }: {
   item: ServiceItem
   canManage: boolean
   canSeeFee: boolean
-  onEditItem: (item: ServiceItem) => void
-  onOpenPrices: (item: ServiceItem) => void
+  onDeleteItem: (item: ServiceItem) => void
   onClose?: () => void
 }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const cfg = item.formula_config ?? {}
+  const usdPriceRow = getGeneralUsdPrice(item)
 
   const [name, setName] = useState(item.name)
-  const [unit, setUnit] = useState(item.unit ?? '')
+  const [unitPriceUsd, setUnitPriceUsd] = useState(usdPriceRow?.unit_price ?? '')
   const [multiplierPct, setMultiplierPct] = useState(readMultiplierPct(cfg))
-  const [ratePerGt, setRatePerGt] = useState(
-    cfg.rate_per_gt != null ? String(cfg.rate_per_gt) : '',
-  )
+  const [ratePerGt, setRatePerGt] = useState(cfg.rate_per_gt != null ? String(cfg.rate_per_gt) : '')
   const [periodDays, setPeriodDays] = useState(
     cfg.period_days != null ? String(cfg.period_days) : '',
   )
@@ -520,41 +603,93 @@ function TariffInspectorContent({
     cfg.min_hours_per_way != null ? String(cfg.min_hours_per_way) : '',
   )
   const [defaultFeePct, setDefaultFeePct] = useState(item.default_fee_pct ?? '')
+  const [vtsTiers, setVtsTiers] = useState<VtsTierRow[]>(() => getEffectiveVtsTiers(item))
+  const [escortTiers, setEscortTiers] = useState<EscortTierRow[]>(() =>
+    getEffectiveEscortTiers(item),
+  )
+  const [customExpr, setCustomExpr] = useState(
+    typeof cfg.expression === 'string' ? cfg.expression : '',
+  )
+
+  // State simulasi interaktif "berapa × berapa"
+  const [simGt, setSimGt] = useState('2000')
+  const [simDays, setSimDays] = useState(String(cfg.period_days ?? 10))
+  const [simTrips, setSimTrips] = useState('2')
+  const [simHours, setSimHours] = useState(String(cfg.min_hours_per_way ?? '2.17'))
 
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const nextConfig: FormulaConfig = { ...(item.formula_config ?? {}) }
-      if (multiplierPct.trim() !== '') {
-        nextConfig.multiplier_pct = multiplierPct.trim()
-      } else {
-        delete nextConfig.multiplier_pct
-      }
-
-      if (item.pricing_type === 'gt_block_rate') {
-        if (ratePerGt.trim() !== '') nextConfig.rate_per_gt = ratePerGt.trim()
-        if (periodDays.trim() !== '') nextConfig.period_days = Number(periodDays)
-      } else if (item.pricing_type === 'fixed_plus_gt_min') {
-        if (fixedFee.trim() !== '') nextConfig.fixed_fee = fixedFee.trim()
-        if (varRate.trim() !== '') nextConfig.var_rate = varRate.trim()
-        if (minPerTrip.trim() !== '') nextConfig.min_per_trip = minPerTrip.trim()
-      } else if (item.pricing_type === 'tiered_gt_hourly') {
-        if (minHoursPerWay.trim() !== '') nextConfig.min_hours_per_way = minHoursPerWay.trim()
+      if (isFormulaItem(item)) {
+        if (hasMultiplier(item)) {
+          if (multiplierPct.trim() !== '') {
+            nextConfig.multiplier_pct = multiplierPct.trim()
+          } else {
+            delete nextConfig.multiplier_pct
+          }
+        } else {
+          delete nextConfig.multiplier_pct
+        }
+        if (item.pricing_type === 'gt_block_rate') {
+          if (ratePerGt.trim() !== '') nextConfig.rate_per_gt = ratePerGt.trim()
+          if (periodDays.trim() !== '') nextConfig.period_days = Number(periodDays)
+        } else if (item.pricing_type === 'fixed_plus_gt_min') {
+          if (fixedFee.trim() !== '') nextConfig.fixed_fee = fixedFee.trim()
+          if (varRate.trim() !== '') nextConfig.var_rate = varRate.trim()
+          if (minPerTrip.trim() !== '') nextConfig.min_per_trip = minPerTrip.trim()
+        } else if (item.pricing_type === 'tiered_gt_hourly') {
+          if (minHoursPerWay.trim() !== '') nextConfig.min_hours_per_way = minHoursPerWay.trim()
+          nextConfig.tiers = escortTiers.map((tier) => ({
+            min_gt: tier.min_gt,
+            max_gt: tier.max_gt,
+            label: tier.label,
+            foreign_fixed: String(tier.foreign_fixed),
+            foreign_var: String(tier.foreign_var),
+            domestic_fixed: String(tier.domestic_fixed),
+            domestic_var: String(tier.domestic_var),
+          }))
+        } else if (item.pricing_type === 'tiered_gt_flat') {
+          nextConfig.tariff_currency = 'USD'
+          nextConfig.tiers = vtsTiers.map((tier) => ({
+            min_gt: tier.min_gt,
+            max_gt: tier.max_gt,
+            label: tier.label,
+            foreign_rate: tier.foreign_rate,
+            domestic_rate: tier.domestic_rate,
+          }))
+        } else if (item.pricing_type === 'custom_formula') {
+          nextConfig.expression = customExpr.trim()
+        }
       }
 
       const payload: Record<string, unknown> = {
         name: name.trim() || item.name,
-        unit: unit.trim() === '' ? null : unit.trim(),
         formulaConfig: Object.keys(nextConfig).length > 0 ? nextConfig : null,
       }
-
-      if (
-        item.pricing_type === 'cost_plus_percent' &&
-        (canSeeFee || defaultFeePct.trim() !== '')
-      ) {
+      if (item.pricing_type === 'cost_plus_percent' && (canSeeFee || defaultFeePct.trim() !== '')) {
         payload.defaultFeePct = defaultFeePct.trim() === '' ? null : defaultFeePct.trim()
       }
 
-      return api.put(`/service-items/${item.id}`, payload)
+      await api.put(`/service-items/${item.id}`, payload)
+
+      // Untuk item Harga Tetap USD, langsung simpan patokan harga USD tanpa Diskon & tanpa Valid From manual
+      if (item.pricing_type === 'fixed_unit' && unitPriceUsd.trim() !== '') {
+        if (usdPriceRow) {
+          await api.put(`/service-item-prices/${usdPriceRow.id}`, {
+            unitPrice: unitPriceUsd.trim(),
+            discountPct: null,
+          })
+        } else {
+          await api.post(`/service-items/${item.id}/prices`, {
+            clientId: null,
+            currency: 'USD',
+            unitPrice: unitPriceUsd.trim(),
+            discountPct: null,
+            validFrom: '2025-01-01',
+            validTo: null,
+          })
+        }
+      }
     },
     onSuccess: () => {
       toast.success(t('common.saved'))
@@ -568,20 +703,35 @@ function TariffInspectorContent({
       ? item.quotation_section
       : 'I'
   const showFormulaFields = isFormulaItem(item)
+  const formulaLines = getFormulaLines(item)
+  const simulation = buildStepByStepCalculation(item, {
+    gt: Number(simGt),
+    days: Number(simDays),
+    trips: Number(simTrips),
+    hours: Number(simHours),
+    multiplierPct: Number(multiplierPct),
+    ratePerGt,
+    periodDays,
+    fixedFee,
+    varRate,
+    minPerTrip,
+    minHours: minHoursPerWay,
+    expression: customExpr,
+  })
 
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+        <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge variant="default" className="font-mono text-[11px]">
-              {section}
+              Bagian {section}
             </Badge>
-            <span className="font-mono text-xs font-semibold">{item.code}</span>
+            <Badge variant="outline" className="text-[10px] font-normal">
+              {getPricingMethodLabel(item.pricing_type)}
+            </Badge>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {t(`reference.catalog.pricingType.${item.pricing_type}`)}
-          </p>
+          <div className="text-sm font-semibold text-foreground leading-snug">{item.name}</div>
         </div>
         {onClose && (
           <Button
@@ -597,8 +747,112 @@ function TariffInspectorContent({
         )}
       </div>
 
+      {/* Papan Rumus & Simulasi Langkah-demi-Langkah ("berapa × berapa") */}
+      {(formulaLines.length > 0 || item.pricing_type === 'cost_plus_percent') && (
+        <div className="rounded-xl border border-border bg-muted/40 p-3 space-y-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-semibold">
+            <Calculator className="size-3.5 text-muted-foreground" />
+            <span>Rumus &amp; Simulasi Perhitungan</span>
+          </div>
+
+          {formulaLines.length > 0 && (
+            <div className="space-y-0.5 font-mono text-[11px] text-foreground/90">
+              {formulaLines.map((line, idx) => (
+                <div key={idx}>{line}</div>
+              ))}
+            </div>
+          )}
+
+          {item.pricing_type === 'cost_plus_percent' && (
+            <div className="font-mono text-[11px] text-foreground/90">
+              Total = Tagihan Aktual + ({defaultFeePct || item.default_fee_pct || '15'}% × Tagihan Aktual)
+            </div>
+          )}
+
+          {showFormulaFields && (
+            <div className="pt-2 border-t border-border/60 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="grid gap-1">
+                  <Label htmlFor="sim-gt" className="text-[10px] text-muted-foreground">
+                    Contoh GT Kapal
+                  </Label>
+                  <Input
+                    id="sim-gt"
+                    type="number"
+                    min={1}
+                    className="h-7 text-xs font-mono bg-background"
+                    value={simGt}
+                    onChange={(e) => setSimGt(e.target.value)}
+                  />
+                </div>
+                {(item.pricing_type === 'gt_block_rate' || item.pricing_type === 'custom_formula') && (
+                  <div className="grid gap-1">
+                    <Label htmlFor="sim-days" className="text-[10px] text-muted-foreground">
+                      Jumlah Hari
+                    </Label>
+                    <Input
+                      id="sim-days"
+                      type="number"
+                      min={1}
+                      className="h-7 text-xs font-mono bg-background"
+                      value={simDays}
+                      onChange={(e) => setSimDays(e.target.value)}
+                    />
+                  </div>
+                )}
+                {(item.pricing_type === 'fixed_plus_gt_min' || item.pricing_type === 'custom_formula') && (
+                  <div className="grid gap-1">
+                    <Label htmlFor="sim-trips" className="text-[10px] text-muted-foreground">
+                      {item.pricing_type === 'custom_formula' ? 'Trip / Qty' : 'Jumlah Trip (Arr+Dep)'}
+                    </Label>
+                    <Input
+                      id="sim-trips"
+                      type="number"
+                      min={1}
+                      className="h-7 text-xs font-mono bg-background"
+                      value={simTrips}
+                      onChange={(e) => setSimTrips(e.target.value)}
+                    />
+                  </div>
+                )}
+                {(item.pricing_type === 'tiered_gt_hourly' || item.pricing_type === 'custom_formula') && (
+                  <div className="grid gap-1">
+                    <Label htmlFor="sim-hours" className="text-[10px] text-muted-foreground">
+                      {item.pricing_type === 'custom_formula' ? 'Jam' : 'Jam Tunda / Arah'}
+                    </Label>
+                    <Input
+                      id="sim-hours"
+                      type="number"
+                      step="0.01"
+                      min={0.5}
+                      className="h-7 text-xs font-mono bg-background"
+                      value={simHours}
+                      onChange={(e) => setSimHours(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {simulation && (
+                <div className="rounded-lg bg-background p-2.5 border border-border/70 space-y-1">
+                  {simulation.steps.map((step, idx) => (
+                    <div key={idx} className="font-mono text-[10px] text-muted-foreground">
+                      {step}
+                    </div>
+                  ))}
+                  <div className="pt-1 border-t border-border/50 font-mono text-xs font-bold text-foreground">
+                    Hasil: {simulation.totalLabel}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Form Edit Langsung (Nama + Harga USD / Parameter Rumus) */}
       <form
-        className="space-y-3.5"
+        className="space-y-3 border-t border-border/70 pt-3"
         onSubmit={(e) => {
           e.preventDefault()
           if (canManage) save.mutate()
@@ -606,7 +860,7 @@ function TariffInspectorContent({
       >
         <div className="grid gap-1.5">
           <Label htmlFor="insp-name" className="text-xs">
-            {t('common.name')}
+            Nama Layanan
           </Label>
           <Input
             id="insp-name"
@@ -616,20 +870,29 @@ function TariffInspectorContent({
           />
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        {/* Harga Patokan USD Langsung untuk item Harga Tetap */}
+        {item.pricing_type === 'fixed_unit' && (
           <div className="grid gap-1.5">
-            <Label htmlFor="insp-unit" className="text-xs">
-              {t('reference.catalog.unit')}
+            <Label htmlFor="insp-price-usd" className="text-xs">
+              Harga Patokan (USD)
             </Label>
             <Input
-              id="insp-unit"
+              id="insp-price-usd"
+              type="number"
+              min={0}
+              step="0.01"
+              inputMode="decimal"
               disabled={!canManage}
-              value={unit}
-              onChange={(e) => setUnit(e.target.value)}
+              className="font-mono"
+              value={unitPriceUsd}
+              onChange={(e) => setUnitPriceUsd(e.target.value)}
             />
           </div>
+        )}
 
-          {showFormulaFields && (
+        {/* Pengali tarif (%) hanya muncul untuk item yang memang punya pengali % di PDF */}
+        {hasMultiplier(item) && (
+          <>
             <div className="grid gap-1.5">
               <Label htmlFor="insp-mult" className="text-xs">
                 {t('reference.catalog.multiplierLabel')}
@@ -645,31 +908,31 @@ function TariffInspectorContent({
                 onChange={(e) => setMultiplierPct(e.target.value)}
               />
             </div>
-          )}
-        </div>
 
-        {showFormulaFields && canManage && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {['100', '80', '50'].map((preset) => (
-              <Button
-                key={preset}
-                type="button"
-                variant={multiplierPct === preset ? 'default' : 'outline'}
-                size="sm"
-                className="h-7 rounded-full px-2.5 font-mono text-xs"
-                onClick={() => setMultiplierPct(preset)}
-              >
-                {preset}%
-              </Button>
-            ))}
-          </div>
+            {canManage && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {['100', '80', '50'].map((preset) => (
+                  <Button
+                    key={preset}
+                    type="button"
+                    variant={multiplierPct === preset ? 'default' : 'outline'}
+                    size="sm"
+                    className="h-7 rounded-full px-2.5 font-mono text-xs"
+                    onClick={() => setMultiplierPct(preset)}
+                  >
+                    {preset}%
+                  </Button>
+                ))}
+              </div>
+            )}
+          </>
         )}
 
         {item.pricing_type === 'gt_block_rate' && (
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="insp-rate-gt" className="text-xs">
-                {t('reference.catalog.ratePerGtLabel')}
+                Tarif / GT (USD)
               </Label>
               <Input
                 id="insp-rate-gt"
@@ -682,7 +945,7 @@ function TariffInspectorContent({
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="insp-period" className="text-xs">
-                {t('reference.catalog.periodDaysLabel')}
+                Blok Hari
               </Label>
               <Input
                 id="insp-period"
@@ -701,7 +964,7 @@ function TariffInspectorContent({
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label htmlFor="insp-fixed" className="text-xs">
-                  {t('reference.catalog.fixedRateLabel')}
+                  Tarif Tetap (USD)
                 </Label>
                 <Input
                   id="insp-fixed"
@@ -714,7 +977,7 @@ function TariffInspectorContent({
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="insp-var" className="text-xs">
-                  {t('reference.catalog.varRateLabel')}
+                  Tarif Variabel / GT (USD)
                 </Label>
                 <Input
                   id="insp-var"
@@ -728,7 +991,7 @@ function TariffInspectorContent({
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="insp-min-trip" className="text-xs">
-                {t('reference.catalog.minChargeLabel')}
+                Minimum / Trip (USD)
               </Label>
               <Input
                 id="insp-min-trip"
@@ -743,25 +1006,180 @@ function TariffInspectorContent({
         )}
 
         {item.pricing_type === 'tiered_gt_hourly' && (
-          <div className="grid gap-1.5">
-            <Label htmlFor="insp-min-hours" className="text-xs">
-              {t('reference.catalog.minHoursLabel')}
+          <div className="space-y-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="insp-min-hours" className="text-xs">
+                Minimum Jam / Arah
+              </Label>
+              <Input
+                id="insp-min-hours"
+                type="number"
+                step="0.01"
+                disabled={!canManage}
+                value={minHoursPerWay}
+                onChange={(e) => setMinHoursPerWay(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-xs">Tabel 8-Tier BP Batam (IDR / Jam)</Label>
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                {escortTiers.map((tier, idx) => (
+                  <div
+                    key={tier.label}
+                    className="rounded-lg border border-border/70 bg-muted/30 p-2 space-y-1.5"
+                  >
+                    <div className="text-[11px] font-semibold text-foreground">{tier.label} GT</div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <div>
+                        <span className="text-[10px] text-muted-foreground">Asing Tetap (Rp)</span>
+                        <Input
+                          type="number"
+                          disabled={!canManage}
+                          className="h-7 text-[11px] font-mono bg-background"
+                          value={tier.foreign_fixed}
+                          onChange={(e) =>
+                            setEscortTiers((prev) =>
+                              prev.map((row, i) =>
+                                i === idx ? { ...row, foreign_fixed: Number(e.target.value) || 0 } : row,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-muted-foreground">Asing Var/GT (Rp)</span>
+                        <Input
+                          type="number"
+                          disabled={!canManage}
+                          className="h-7 text-[11px] font-mono bg-background"
+                          value={tier.foreign_var}
+                          onChange={(e) =>
+                            setEscortTiers((prev) =>
+                              prev.map((row, i) =>
+                                i === idx ? { ...row, foreign_var: Number(e.target.value) || 0 } : row,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-muted-foreground">Domestik Tetap (Rp)</span>
+                        <Input
+                          type="number"
+                          disabled={!canManage}
+                          className="h-7 text-[11px] font-mono bg-background"
+                          value={tier.domestic_fixed}
+                          onChange={(e) =>
+                            setEscortTiers((prev) =>
+                              prev.map((row, i) =>
+                                i === idx ? { ...row, domestic_fixed: Number(e.target.value) || 0 } : row,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-muted-foreground">Domestik Var/GT (Rp)</span>
+                        <Input
+                          type="number"
+                          disabled={!canManage}
+                          className="h-7 text-[11px] font-mono bg-background"
+                          value={tier.domestic_var}
+                          onChange={(e) =>
+                            setEscortTiers((prev) =>
+                              prev.map((row, i) =>
+                                i === idx ? { ...row, domestic_var: Number(e.target.value) || 0 } : row,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {item.pricing_type === 'tiered_gt_flat' && (
+          <div className="space-y-2">
+            <Label className="text-xs">Tarif Schedule I – III (USD)</Label>
+            <div className="space-y-1.5">
+              {vtsTiers.map((tier, idx) => (
+                <div
+                  key={tier.label}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-1.5"
+                >
+                  <div className="min-w-0 text-[11px]">
+                    <span className="font-semibold">Schedule {['I', 'II', 'III'][idx] ?? idx + 1}</span>
+                    <div className="text-[10px] text-muted-foreground">{tier.label}</div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="text-[10px] text-muted-foreground">USD</span>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      disabled={!canManage}
+                      className="h-7 w-24 text-xs font-mono bg-background"
+                      value={tier.foreign_rate}
+                      onChange={(e) =>
+                        setVtsTiers((prev) =>
+                          prev.map((row, i) =>
+                            i === idx ? { ...row, foreign_rate: e.target.value } : row,
+                          ),
+                        )
+                      }
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {item.pricing_type === 'custom_formula' && (
+          <div className="space-y-2">
+            <Label htmlFor="insp-custom-expr" className="text-xs">
+              Ekspresi Rumus Bebas (hasil dalam USD)
             </Label>
             <Input
-              id="insp-min-hours"
-              type="number"
-              step="0.01"
+              id="insp-custom-expr"
               disabled={!canManage}
-              value={minHoursPerWay}
-              onChange={(e) => setMinHoursPerWay(e.target.value)}
+              className="font-mono text-xs"
+              placeholder="Contoh: (GT * 0.05) + 150"
+              value={customExpr}
+              onChange={(e) => setCustomExpr(e.target.value)}
             />
+            {canManage && (
+              <div className="flex flex-wrap gap-1">
+                {CUSTOM_FORMULA_VARIABLES.map((v) => (
+                  <button
+                    key={v.token}
+                    type="button"
+                    title={v.desc}
+                    onClick={() =>
+                      setCustomExpr((prev) => (prev ? `${prev} ${v.token}` : v.token))
+                    }
+                    className="rounded-full border border-border bg-muted/50 px-2 py-0.5 font-mono text-[10px] hover:bg-accent"
+                  >
+                    + {v.token}
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="text-[10px] text-muted-foreground">
+              Mendukung <code>+ - * / ( )</code>, <code>ceil()</code>, <code>max()</code>, <code>min()</code>.
+            </p>
           </div>
         )}
 
         {item.pricing_type === 'cost_plus_percent' && canSeeFee && (
           <div className="grid gap-1.5">
             <Label htmlFor="insp-fee" className="text-xs">
-              {t('reference.catalog.defaultFee')}
+              Handling Fee (%)
             </Label>
             <Input
               id="insp-fee"
@@ -774,47 +1192,37 @@ function TariffInspectorContent({
           </div>
         )}
 
+        {item.pricing_type === 'ad_hoc' && (
+          <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+            Tarif ditentukan sesuai kasus / permintaan saat pembuatan Job Order atau Invoice.
+          </p>
+        )}
+
         {canManage && (
-          <Button
-            type="submit"
-            size="sm"
-            className="w-full rounded-full gap-1.5"
-            disabled={save.isPending}
-          >
-            <Save className="size-3.5" />
-            {save.isPending ? t('common.saving') : t('common.save')}
-          </Button>
+          <div className="flex items-center gap-2 pt-1">
+            <Button
+              type="submit"
+              size="sm"
+              className="flex-1 rounded-full gap-1.5"
+              disabled={save.isPending}
+            >
+              <Save className="size-3.5" />
+              {save.isPending ? t('common.saving') : t('common.save')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="size-8 rounded-full text-destructive hover:text-destructive shrink-0"
+              title="Hapus item"
+              aria-label="Hapus item"
+              onClick={() => onDeleteItem(item)}
+            >
+              <Trash2 className="size-3.5" />
+            </Button>
+          </div>
         )}
       </form>
-
-      <div className="border-t border-border/70 pt-3 flex flex-col gap-2">
-        {item.pricing_type !== 'ad_hoc' && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="w-full rounded-full justify-between text-xs"
-            onClick={() => onOpenPrices(item)}
-          >
-            <span>
-              {t('reference.catalog.manageDatedPrices')} ({item.prices_count})
-            </span>
-            <ExternalLink className="size-3.5" />
-          </Button>
-        )}
-        {canManage && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="w-full rounded-full justify-between text-xs"
-            onClick={() => onEditItem(item)}
-          >
-            <span>{t('reference.catalog.editItem')}</span>
-            <Pencil className="size-3.5" />
-          </Button>
-        )}
-      </div>
     </div>
   )
 }
@@ -823,16 +1231,12 @@ function TariffInspectorContent({
 // 5. KOMPONEN UTAMA KANVAS TARIF (MAIN CANVAS COMPONENT)
 // ============================================================================
 
-/**
- * Tampilan Infinite Canvas `@xyflow/react` + Inspektor Tarif (dengan fallback mobile).
- */
 export default function TariffCanvasView({
   items,
   canManage,
   canSeeFee,
   onAddItem,
-  onEditItem,
-  onOpenPrices,
+  onDeleteItem,
   onDownloadQuotation,
   quotationBusy,
 }: TariffCanvasViewProps) {
@@ -845,18 +1249,13 @@ export default function TariffCanvasView({
   const [savingItemId, setSavingItemId] = useState<string | null>(null)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
 
-  // Simpan callback induk dalam ref agar `computedNodes` tidak berputar ulang tiap render parent.
-  const callbacksRef = useRef({ onAddItem, onOpenPrices, onDownloadQuotation })
+  const callbacksRef = useRef({ onAddItem, onDownloadQuotation })
   useEffect(() => {
-    callbacksRef.current = { onAddItem, onOpenPrices, onDownloadQuotation }
-  }, [onAddItem, onOpenPrices, onDownloadQuotation])
+    callbacksRef.current = { onAddItem, onDownloadQuotation }
+  }, [onAddItem, onDownloadQuotation])
 
   const handleAddFromNode = useCallback((section: QuotationSection) => {
     callbacksRef.current.onAddItem(section)
-  }, [])
-
-  const handleOpenPricesFromNode = useCallback((item: ServiceItem) => {
-    callbacksRef.current.onOpenPrices(item)
   }, [])
 
   const handleDownloadFromNode = useCallback(() => {
@@ -880,15 +1279,21 @@ export default function TariffCanvasView({
     return map
   }, [items])
 
+  const pdfGroups = useMemo(
+    () => ({
+      I: buildPdfSectionGroups('I', grouped.I),
+      II: buildPdfSectionGroups('II', grouped.II),
+      III: buildPdfSectionGroups('III', grouped.III),
+    }),
+    [grouped],
+  )
+
   const escortItem = useMemo(
     () =>
-      items.find(
-        (i) => i.code === 'ESCORT-TUG' || i.pricing_type === 'tiered_gt_hourly',
-      ) ?? null,
+      items.find((i) => i.code === 'ESCORT-TUG' || i.pricing_type === 'tiered_gt_hourly') ?? null,
     [items],
   )
 
-  // [Tahap 1] Mutasi inline pengali persentase langsung dari chip baris di node kanvas
   const { mutate: runQuickMultiplier } = useMutation({
     mutationFn: ({ item, nextPct }: { item: ServiceItem; nextPct: string }) => {
       setSavingItemId(item.id)
@@ -919,9 +1324,7 @@ export default function TariffCanvasView({
   }, [])
 
   const handleSelectEscort = useCallback(() => {
-    if (escortItem) {
-      setSelectedItemId(escortItem.id)
-    }
+    if (escortItem) setSelectedItemId(escortItem.id)
     setContextMenu(null)
   }, [escortItem])
 
@@ -934,7 +1337,6 @@ export default function TariffCanvasView({
     return () => window.removeEventListener('keydown', onKey)
   }, [contextMenu])
 
-  // [Tahap 2] Bangun graph nodes & edges untuk @xyflow/react dan sinkronkan tanpa menghapus `measured`
   const computedNodes: TariffNode[] = useMemo(
     () => [
       {
@@ -958,14 +1360,13 @@ export default function TariffCanvasView({
         position: INITIAL_POSITIONS[`sec-${sec}`],
         data: {
           section: sec,
-          items: grouped[sec],
+          groups: pdfGroups[sec],
+          itemCount: grouped[sec].length,
           selectedItemId,
           canManage,
-          canSeeFee,
           savingItemId,
           onSelectItem: handleSelectItem,
           onAddItem: handleAddFromNode,
-          onOpenPrices: handleOpenPricesFromNode,
           onQuickMultiplier: handleQuickMultiplier,
         },
       })),
@@ -982,16 +1383,15 @@ export default function TariffCanvasView({
     ],
     [
       canManage,
-      canSeeFee,
       escortItem,
       grouped,
       handleAddFromNode,
       handleDownloadFromNode,
-      handleOpenPricesFromNode,
       handleQuickMultiplier,
       handleSelectEscort,
       handleSelectItem,
       items.length,
+      pdfGroups,
       quotationBusy,
       savingItemId,
       selectedItemId,
@@ -1027,7 +1427,7 @@ export default function TariffCanvasView({
         sourceHandle: 'escort-out',
         target: 'escort-tiers',
         type: 'smoothstep',
-        label: 'ESCORT-TUG · 8-Tier GR',
+        label: 'Tarif Tunda 8-Tier BP Batam',
         animated: true,
         markerEnd: { type: MarkerType.ArrowClosed },
       },
@@ -1044,7 +1444,6 @@ export default function TariffCanvasView({
       return computedNodes.map((next) => {
         const existing = byId.get(next.id)
         if (!existing) return next
-        // Pertahankan `measured` & posisi drag milik React Flow agar node dan edge tetap terlihat.
         return {
           ...existing,
           type: next.type,
@@ -1054,13 +1453,13 @@ export default function TariffCanvasView({
     })
   }, [computedNodes, setNodes])
 
-  // --- A. Tampilan Fallback Mobile (<768px) ---
+  // --- A. Fallback Mobile (<768px) ---
   if (isMobile) {
     return (
       <div className="space-y-4" data-testid="tariff-canvas-mobile">
         <div className="rounded-2xl border border-border bg-muted/30 px-3.5 py-2.5 text-xs text-muted-foreground flex items-center gap-2">
           <Sparkles className="size-4 shrink-0" />
-          <span>{t('reference.catalog.mobileCanvasNotice')}</span>
+          <span>Ketuk item di bawah untuk melihat rumus perhitungan dan mengubah tarif USD.</span>
         </div>
 
         {QUOTATION_SECTIONS.map((sec) => (
@@ -1070,8 +1469,8 @@ export default function TariffCanvasView({
                 <Badge variant="default" className="font-mono text-xs shrink-0">
                   {sec}
                 </Badge>
-                <CardTitle className="text-sm font-semibold truncate">
-                  {t(`reference.catalog.sections.${sec}`)}
+                <CardTitle className="text-xs font-semibold truncate">
+                  {SECTION_TITLES[sec]}
                 </CardTitle>
               </div>
               {canManage && (
@@ -1086,82 +1485,59 @@ export default function TariffCanvasView({
                 </Button>
               )}
             </CardHeader>
-            <CardContent className="divide-y divide-border/70 p-2">
-              {grouped[sec].length === 0 ? (
-                <p className="py-4 text-center text-xs text-muted-foreground">
-                  {t('reference.catalog.noItems')}
-                </p>
-              ) : (
-                grouped[sec].map((item) => {
-                  const formula = buildFormulaPreview(item)
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setSelectedItemId(item.id)}
-                      className="w-full text-left rounded-xl p-2.5 hover:bg-muted/40 space-y-1"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-semibold">{item.code}</span>
-                        <span className="text-[11px] text-muted-foreground tabular-nums">
-                          {item.prices_count} {t('reference.catalog.prices').toLowerCase()}
-                        </span>
-                      </div>
-                      <div className="text-sm font-medium">{item.name}</div>
-                      {formula && (
-                        <div className="font-mono text-[11px] text-muted-foreground break-words">
-                          {formula}
-                        </div>
-                      )}
-                    </button>
-                  )
-                })
+            <CardContent className="divide-y divide-border/60 p-2 space-y-1">
+              {pdfGroups[sec].map((group) =>
+                group.subEntries && group.subEntries.length > 0 ? (
+                  <div key={group.key} className="pt-1.5">
+                    <div className="px-2 py-1 text-xs font-semibold">
+                      {group.number} {group.title}
+                    </div>
+                    <CanvasSubEntryList
+                      entries={group.subEntries}
+                      selectedItemId={selectedItemId}
+                      canManage={canManage}
+                      savingItemId={savingItemId}
+                      onSelectItem={handleSelectItem}
+                      onQuickMultiplier={handleQuickMultiplier}
+                    />
+                  </div>
+                ) : group.item ? (
+                  <CanvasLeafItem
+                    key={group.key}
+                    item={group.item}
+                    prefix={group.number}
+                    label={group.title}
+                    subtitle={group.subtitle}
+                    rateOverride={group.rateLabelOverride}
+                    note={group.note}
+                    selected={group.item.id === selectedItemId}
+                    canManage={canManage}
+                    savingItemId={savingItemId}
+                    onSelect={handleSelectItem}
+                    onQuickMultiplier={handleQuickMultiplier}
+                  />
+                ) : null,
               )}
             </CardContent>
           </Card>
         ))}
 
-        {/* Jadwal Escort Tug 8-Tier BP Batam pada Mobile */}
-        <Card className="rounded-2xl shadow-2xs">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-              <Anchor className="size-4" />
-              {t('reference.catalog.escortNodeTitle')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-xs">
-            {BP_BATAM_ESCORT_TIERS.map((tier) => (
-              <div
-                key={tier.label}
-                className="flex items-center justify-between gap-2 border-b border-border/50 pb-1.5 last:border-0"
-              >
-                <span className="font-medium">{tier.label}</span>
-                <span className="font-mono text-[11px] text-muted-foreground tabular-nums text-right">
-                  {Number(tier.foreignFixed).toLocaleString()} /{' '}
-                  {Number(tier.domesticFixed).toLocaleString()}
-                </span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        {/* Modal Inspektor Tarif untuk Mobile */}
         <Dialog open={!!selectedItem} onOpenChange={(o) => !o && setSelectedItemId(null)}>
           <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-md">
             <DialogHeader>
-              <DialogTitle>{t('reference.catalog.inspectorTitle')}</DialogTitle>
-              <DialogDescription>
-                {selectedItem ? `${selectedItem.code} · ${selectedItem.name}` : ''}
-              </DialogDescription>
+              <DialogTitle>Perhitungan &amp; Tarif</DialogTitle>
+              <DialogDescription>{selectedItem?.name ?? ''}</DialogDescription>
             </DialogHeader>
             {selectedItem && (
               <TariffInspectorContent
-                key={`${selectedItem.id}-${readMultiplierPct(selectedItem.formula_config)}`}
+                key={`${selectedItem.id}-${readMultiplierPct(selectedItem.formula_config)}-${getGeneralUsdPrice(selectedItem)?.unit_price ?? ''}`}
                 item={selectedItem}
                 canManage={canManage}
                 canSeeFee={canSeeFee}
-                onEditItem={onEditItem}
-                onOpenPrices={onOpenPrices}
+                onDeleteItem={(it) => {
+                  setSelectedItemId(null)
+                  onDeleteItem(it)
+                }}
               />
             )}
           </DialogContent>
@@ -1170,33 +1546,31 @@ export default function TariffCanvasView({
     )
   }
 
-  // --- B. Tampilan Desktop Infinite Canvas + Right Inspector Drawer ---
+  // --- B. Desktop Infinite Canvas + Papan Perhitungan & Edit di Samping ---
   return (
     <div className="space-y-3" data-testid="tariff-canvas-view">
-      {/* Bar Petunjuk & Aksi Cepat Kanvas */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-2xs">
-        <span className="text-muted-foreground">{t('reference.catalog.canvasRightClickHint')}</span>
-        <div className="flex items-center gap-2">
-          {canManage && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-7 rounded-full px-3 text-xs gap-1"
-              onClick={() => onAddItem('I')}
-            >
-              <Plus className="size-3.5" />
-              {t('reference.catalog.addItem')}
-            </Button>
-          )}
-        </div>
+        <span className="text-muted-foreground">
+          Klik item mana saja di kanvas untuk melihat rincian hitungan (&ldquo;berapa × berapa&rdquo;) dan mengubah tarif USD langsung di papan samping.
+        </span>
+        {canManage && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 rounded-full px-3 text-xs gap-1"
+            onClick={() => onAddItem('I')}
+          >
+            <Plus className="size-3.5" />
+            {t('reference.catalog.addItem')}
+          </Button>
+        )}
       </div>
 
-      {/* Area Kanvas Utama & Laci Inspektor Samping */}
       <div className="relative flex gap-4">
         <div
           ref={containerRef}
-          className="ast-flow-canvas relative h-[72vh] min-h-[600px] flex-1 overflow-hidden rounded-2xl border border-border bg-background shadow-2xs"
+          className="ast-flow-canvas relative h-[74vh] min-h-[620px] flex-1 overflow-hidden rounded-2xl border border-border bg-background shadow-2xs"
         >
           <ReactFlow<TariffNode, Edge>
             nodes={nodes}
@@ -1205,8 +1579,8 @@ export default function TariffCanvasView({
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             fitView
-            fitViewOptions={{ padding: 0.14 }}
-            minZoom={0.35}
+            fitViewOptions={{ padding: 0.12 }}
+            minZoom={0.3}
             maxZoom={1.75}
             onPaneClick={() => setContextMenu(null)}
             onMoveStart={() => setContextMenu(null)}
@@ -1224,7 +1598,6 @@ export default function TariffCanvasView({
             <MiniMap zoomable pannable />
           </ReactFlow>
 
-          {/* Menu Konteks Klik-Kanan Tambah Item ke Bagian I / II / III */}
           {contextMenu && (
             <div
               style={{ left: contextMenu.x, top: contextMenu.y }}
@@ -1245,40 +1618,40 @@ export default function TariffCanvasView({
                     className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium hover:bg-accent"
                   >
                     <Plus className="size-3.5 shrink-0" />
-                    <span className="truncate">
-                      {t(`reference.catalog.sectionsShort.${sec}`)}
-                    </span>
+                    <span className="truncate">{t(`reference.catalog.sectionsShort.${sec}`)}</span>
                   </button>
                 ))
               ) : (
                 <div className="px-2.5 py-2 text-xs text-muted-foreground">
-                  {t('reference.catalog.inspectorTitle')}
+                  Perhitungan &amp; Tarif
                 </div>
               )}
             </div>
           )}
         </div>
 
-        {/* Laci Inspektor Tarif Sisi Kanan */}
-        <aside className="w-80 shrink-0 rounded-2xl border border-border bg-card p-4 shadow-2xs self-start sticky top-4">
+        {/* Papan Perhitungan & Edit Tarif di Luar Card Kanvas */}
+        <aside className="w-80 xl:w-96 shrink-0 rounded-2xl border border-border bg-card p-4 shadow-2xs self-start sticky top-4 max-h-[74vh] overflow-y-auto">
           <div className="mb-3 flex items-center gap-2 border-b border-border/70 pb-2.5">
             <SlidersHorizontal className="size-4 text-muted-foreground" />
-            <h2 className="text-sm font-semibold">{t('reference.catalog.inspectorTitle')}</h2>
+            <h2 className="text-sm font-semibold">Perhitungan &amp; Edit Tarif (USD)</h2>
           </div>
 
           {selectedItem ? (
             <TariffInspectorContent
-              key={`${selectedItem.id}-${readMultiplierPct(selectedItem.formula_config)}`}
+              key={`${selectedItem.id}-${readMultiplierPct(selectedItem.formula_config)}-${getGeneralUsdPrice(selectedItem)?.unit_price ?? ''}`}
               item={selectedItem}
               canManage={canManage}
               canSeeFee={canSeeFee}
-              onEditItem={onEditItem}
-              onOpenPrices={onOpenPrices}
+              onDeleteItem={(it) => {
+                setSelectedItemId(null)
+                onDeleteItem(it)
+              }}
               onClose={() => setSelectedItemId(null)}
             />
           ) : (
             <p className="py-8 text-center text-xs leading-relaxed text-muted-foreground">
-              {t('reference.catalog.inspectorEmpty')}
+              Klik salah satu item tarif di kanvas untuk melihat rincian rumus, simulasi hitungan (&ldquo;berapa × berapa&rdquo;), dan langsung mengubah harga USD atau parameter rumusnya di sini.
             </p>
           )}
         </aside>

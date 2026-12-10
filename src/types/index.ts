@@ -439,6 +439,7 @@ export type ServicePricingType =
   | 'fixed_plus_gt_min'
   | 'tiered_gt_flat'
   | 'tiered_gt_hourly'
+  | 'custom_formula'
 
 export interface FormulaConfig {
   multiplier_pct?: number | string | null
@@ -450,12 +451,17 @@ export interface FormulaConfig {
   min_hours_per_way?: number | string
   tariff_currency?: string
   default_ways?: number
+  expression?: string
   tiers?: Array<{
     min_gt: number
     max_gt: number | null
     label: string
-    foreign_rate: string
-    domestic_rate: string
+    foreign_rate?: string
+    domestic_rate?: string
+    foreign_fixed?: string | number
+    foreign_var?: string | number
+    domestic_fixed?: string | number
+    domestic_var?: string | number
   }>
   [key: string]: unknown
 }
@@ -491,6 +497,8 @@ export interface ServiceItem {
   formula_config?: FormulaConfig | null
   is_active: boolean
   prices_count: number
+  /** Included when requested via `includePrices=1`. */
+  prices?: ServiceItemPrice[]
 }
 
 /** A dated price of a catalog item: one client's, or the general price when `client` is null. */
