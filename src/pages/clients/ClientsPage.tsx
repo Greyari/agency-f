@@ -1,10 +1,10 @@
 /**
  * ============================================================================
  * @file ClientsPage.tsx
- * @description Halaman direktori Klien / Principal pemilik kapal lengkap dengan
- *              pencarian, paginasi server-side, tabel responsif (`<ResponsiveTable>`),
- *              Right Slide-over Detail Sheet, modal Tambah/Ubah (termasuk fax,
- *              website, dan diskon kontrak default), serta konfirmasi hapus.
+ * @description Halaman direktori Companies (Bill To) / Principal pemilik kapal
+ *              lengkap dengan pencarian, paginasi server-side, tabel responsif
+ *              (`<ResponsiveTable>`), Right Slide-over Detail Sheet, modal Tambah/Ubah
+ *              (termasuk fax, website, dan diskon kontrak default), serta konfirmasi hapus.
  *
  * ALUR KERJA (CLIENTS CRUD FLOW):
  * 1. Memuat daftar klien terpaginasi dari `GET /clients` dengan filter pencarian.

@@ -38,7 +38,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       className="toaster group"
       icons={{
         success: <CircleCheck className="h-4 w-4 text-success" />,
-        info: <Info className="h-4 w-4 text-gold-text" />,
+        info: <Info className="h-4 w-4 text-foreground" />,
         warning: <TriangleAlert className="h-4 w-4 text-warning" />,
         error: <OctagonX className="h-4 w-4 text-destructive" />,
         loading: <LoaderCircle className="h-4 w-4 animate-spin" />,

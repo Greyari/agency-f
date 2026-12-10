@@ -447,7 +447,7 @@ export default function UsersPage() {
             <Button
               variant="link"
               size="sm"
-              className="h-auto p-0 text-gold-text"
+              className="h-auto p-0 text-foreground underline-offset-2 hover:underline"
               onClick={() => setAllMatching(true)}
             >
               {t('users.batch.selectAllMatching', { count: total })}

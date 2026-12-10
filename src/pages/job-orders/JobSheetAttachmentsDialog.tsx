@@ -20,11 +20,12 @@ import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import axios from 'axios'
 import { toast } from 'sonner'
-import { Download, Paperclip, Trash2, Upload } from 'lucide-react'
+import { Download, Eye, Paperclip, Trash2, Upload } from 'lucide-react'
 import { api } from '@/api/client'
 import { getErrorMessage } from '@/lib/errors'
 import { formatDate, formatFileSize } from '@/lib/format'
 import type { JobOrderItem, JobOrderItemAttachment } from '@/types'
+import AttachmentPreviewDialog from '@/components/AttachmentPreviewDialog'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -67,9 +68,11 @@ export default function JobSheetAttachmentsDialog({
   onChanged: () => void
 }) {
   // --- A. State & Referensi Input ---
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const isId = i18n.language?.startsWith('id')
   const fileInput = useRef<HTMLInputElement>(null)
   const [deleteTarget, setDeleteTarget] = useState<JobOrderItemAttachment | null>(null)
+  const [previewTarget, setPreviewTarget] = useState<JobOrderItemAttachment | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
 
   // --- B. Mutasi Upload, Hapus & Unduh Signed Link ---
@@ -176,18 +179,30 @@ export default function JobSheetAttachmentsDialog({
                   </div>
                   {/* The list says in advance whether the API would open it for this caller: no button to click and be refused. */}
                   {file.can_download !== false && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-8 rounded-full"
-                      aria-label={t('jobSheet.attachments.open', {
-                        name: file.file_name,
-                      })}
-                      disabled={opening === file.id}
-                      onClick={() => void open(file)}
-                    >
-                      <Download className="size-4" />
-                    </Button>
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-8 rounded-full"
+                        title={isId ? 'Pratinjau' : 'Preview'}
+                        aria-label={`${isId ? 'Pratinjau' : 'Preview'} ${file.file_name}`}
+                        onClick={() => setPreviewTarget(file)}
+                      >
+                        <Eye className="size-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-8 rounded-full"
+                        aria-label={t('jobSheet.attachments.open', {
+                          name: file.file_name,
+                        })}
+                        disabled={opening === file.id}
+                        onClick={() => void open(file)}
+                      >
+                        <Download className="size-4" />
+                      </Button>
+                    </>
                   )}
                   {canAttach && (
                     <Button
@@ -251,25 +266,73 @@ export default function JobSheetAttachmentsDialog({
         </DialogContent>
       </Dialog>
 
+      <AttachmentPreviewDialog
+        attachment={previewTarget}
+        itemDescription={item?.description}
+        onClose={() => setPreviewTarget(null)}
+      />
+
       <AlertDialog
         open={!!deleteTarget}
         onOpenChange={(o) => !o && setDeleteTarget(null)}
       >
-        <AlertDialogContent className="rounded-2xl">
-          <AlertDialogHeader>
-            <AlertDialogTitle>
+        <AttachmentPreviewDialog
+        attachment={previewTarget}
+        itemDescription={item?.description}
+        onClose={() => setPreviewTarget(null)}
+      />
+
+      <AlertDialogContent className="rounded-2xl">
+          <AttachmentPreviewDialog
+        attachment={previewTarget}
+        itemDescription={item?.description}
+        onClose={() => setPreviewTarget(null)}
+      />
+
+      <AlertDialogHeader>
+            <AttachmentPreviewDialog
+        attachment={previewTarget}
+        itemDescription={item?.description}
+        onClose={() => setPreviewTarget(null)}
+      />
+
+      <AlertDialogTitle>
               {t('jobSheet.attachments.confirmDeleteTitle')}
             </AlertDialogTitle>
-            <AlertDialogDescription>
+            <AttachmentPreviewDialog
+        attachment={previewTarget}
+        itemDescription={item?.description}
+        onClose={() => setPreviewTarget(null)}
+      />
+
+      <AlertDialogDescription>
               <span className="font-medium">{deleteTarget?.file_name}</span> —{' '}
               {t('jobSheet.attachments.confirmDeleteBody')}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="rounded-full">
+          <AttachmentPreviewDialog
+        attachment={previewTarget}
+        itemDescription={item?.description}
+        onClose={() => setPreviewTarget(null)}
+      />
+
+      <AlertDialogFooter>
+            <AttachmentPreviewDialog
+        attachment={previewTarget}
+        itemDescription={item?.description}
+        onClose={() => setPreviewTarget(null)}
+      />
+
+      <AlertDialogCancel className="rounded-full">
               {t('common.cancel')}
             </AlertDialogCancel>
-            <AlertDialogAction
+            <AttachmentPreviewDialog
+        attachment={previewTarget}
+        itemDescription={item?.description}
+        onClose={() => setPreviewTarget(null)}
+      />
+
+      <AlertDialogAction
               className="rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90"
               disabled={remove.isPending}
               onClick={() => deleteTarget && remove.mutate(deleteTarget)}

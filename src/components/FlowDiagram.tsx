@@ -103,7 +103,7 @@ export default function FlowDiagram({
               onClick={() => onStartTour(tourId)}
               className="h-7 gap-1.5 rounded-full px-3 text-xs"
             >
-              <Compass className="h-3 w-3 text-gold-text" />
+              <Compass className="h-3 w-3 text-foreground" />
               {isId ? 'Mulai Tur Alur Ini' : 'Start This Tour'}
             </Button>
           )}
@@ -138,7 +138,7 @@ export default function FlowDiagram({
                 </span>
                 <Icon
                   className={`h-4 w-4 shrink-0 ${
-                    isLink ? 'text-gold-text' : 'text-muted-foreground'
+                    isLink ? 'text-foreground' : 'text-muted-foreground'
                   }`}
                 />
                 <p

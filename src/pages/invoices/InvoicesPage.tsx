@@ -76,7 +76,7 @@ function InvoiceNumber({ invoice }: { invoice: Invoice }) {
     <Link
       to={`/invoices/${invoice.id}`}
       onClick={(e) => e.stopPropagation()}
-      className="font-mono font-semibold text-gold-text underline-offset-2 hover:underline"
+      className="font-mono font-semibold text-foreground underline-offset-2 hover:underline"
       data-testid="invoice-link"
     >
       {invoice.display_number ?? (
@@ -165,7 +165,7 @@ export default function InvoicesPage() {
           <Link
             to={`/job-orders/${inv.job_order.id}`}
             onClick={(e) => e.stopPropagation()}
-            className="text-gold-text underline-offset-2 hover:underline"
+            className="text-foreground underline-offset-2 hover:underline"
           >
             {jobOrderLabel(inv.job_order)}
           </Link>
@@ -188,7 +188,7 @@ export default function InvoicesPage() {
         inv.type === 'proforma' ? (
           <Badge
             variant="outline"
-            className="border-gold-400 bg-gold-100/70 text-gold-text dark:border-gold-700 dark:bg-gold-900/20"
+            className="border-border bg-muted/60 text-foreground"
           >
             {t(`invoices.${inv.type}`)}
           </Badge>
@@ -212,9 +212,19 @@ export default function InvoicesPage() {
       align: 'right',
       className: 'whitespace-nowrap',
       render: (inv) => (
-        <span className="font-semibold tabular-nums">
-          {formatCurrencyAmount(inv.currency, inv.total)}
-        </span>
+        <div className="space-y-0.5 text-right">
+          <div className="font-semibold tabular-nums">
+            {formatCurrencyAmount(inv.currency, inv.total)}
+          </div>
+          {inv.status === 'sent' &&
+            inv.balance_due !== undefined &&
+            Number(inv.paid_amount ?? 0) > 0 &&
+            Number(inv.balance_due) > 0 && (
+              <div className="text-[11px] text-muted-foreground tabular-nums">
+                {t('invoices.balanceDue')}: {formatCurrencyAmount(inv.currency, inv.balance_due)}
+              </div>
+            )}
+        </div>
       ),
     },
     {

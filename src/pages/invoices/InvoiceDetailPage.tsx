@@ -15,8 +15,9 @@
  * 2. Tab Rincian & Aktivitas: Menampilkan tabel baris responsif (`LinesTable`
  *    4 kolom pada desktop, kartu bertumpuk bersih pada mobile), subtotal/advance/
  *    grand total, kartu rekening AST, catatan, dan riwayat revisi / aktivitas.
- * 3. Dialog Aksi: Membuka modal sesuai status & izin (`InvoiceBuilderDialog`,
- *    `IssueDialog`, `MarkPaidDialog`, `ReviseDialog`, `DeleteInvoiceDialog`).
+ * 3. Dialog Aksi & Buku Besar Cicilan: Menautkan edit draft ke `InvoiceFormPage`,
+ *    modal aksi (`IssueDialog`, `MarkPaidDialog`, `ReviseDialog`, `DeleteInvoiceDialog`),
+ *    serta kartu `InvoicePaymentsCard` untuk mencatat pembayaran bertahap/DP.
  * ============================================================================
  */
 
@@ -57,6 +58,7 @@ import {
   MarkPaidDialog,
   ReviseDialog,
 } from './InvoiceActions'
+import InvoicePaymentsCard from './InvoicePaymentsCard'
 
 // ============================================================================
 // 1. DEFINISI TIPE DATA & HELPER (TYPES & HELPERS)
@@ -210,7 +212,7 @@ function LinesTable({ invoice }: { invoice: Invoice }) {
           }`}
         >
           {showIndexPrefix && num !== undefined && (
-            <span className="mr-1.5 font-mono text-xs font-semibold text-gold-text tabular-nums">
+            <span className="mr-1.5 font-mono text-xs font-semibold text-foreground tabular-nums">
               #{num}
             </span>
           )}
@@ -238,7 +240,7 @@ function LinesTable({ invoice }: { invoice: Invoice }) {
           {isHandling && (
             <Badge
               variant="outline"
-              className="border-gold-400 bg-gold-100/70 text-[11px] text-gold-text dark:border-gold-700 dark:bg-gold-900/20"
+              className="border-border bg-muted/60 text-[11px] text-foreground"
             >
               {t('invoices.handlingFeeLine')}
             </Badge>
@@ -408,7 +410,7 @@ export default function InvoiceDetailPage() {
                 variant="outline"
                 className={
                   invoice.type === 'proforma'
-                    ? 'border-gold-400 bg-gold-100/70 text-gold-text dark:border-gold-700 dark:bg-gold-900/20'
+                    ? 'border-border bg-muted/60 text-foreground'
                     : undefined
                 }
               >
@@ -514,7 +516,7 @@ export default function InvoiceDetailPage() {
                 {invoice.job_order ? (
                   <Link
                     to={`/job-orders/${invoice.job_order.id}`}
-                    className="text-gold-text underline-offset-2 hover:underline"
+                    className="text-foreground underline-offset-2 hover:underline"
                   >
                     {invoice.job_order.jo_number}
                   </Link>
@@ -546,7 +548,7 @@ export default function InvoiceDetailPage() {
 
           {/* Tab Rincian & Log Aktivitas */}
           <Tabs value={tab} onValueChange={setTab}>
-            <TabsList className="rounded-full">
+            <TabsList className="h-auto max-w-full flex-wrap rounded-2xl sm:rounded-full">
               <TabsTrigger value="details" className="rounded-full">
                 {t('invoices.tabDetails')}
               </TabsTrigger>
@@ -581,7 +583,7 @@ export default function InvoiceDetailPage() {
                               (
                               <Link
                                 to={`/invoices/${invoice.less_proforma.id}`}
-                                className="text-gold-text underline-offset-2 hover:underline"
+                                className="text-foreground underline-offset-2 hover:underline"
                               >
                                 {invoice.less_proforma.display_number ?? t('invoices.proforma')}
                               </Link>
@@ -605,6 +607,9 @@ export default function InvoiceDetailPage() {
                   </div>
                 </div>
               </div>
+
+              {/* Buku Besar Cicilan & Pembayaran (Installment Payments Ledger) */}
+              <InvoicePaymentsCard invoice={invoice} canIssue={canIssue} />
 
               {/* Blok Rekening Pembayaran AST */}
               {invoice.bank_account && (
@@ -679,7 +684,7 @@ export default function InvoiceDetailPage() {
                           ) : (
                             <Link
                               to={`/invoices/${r.id}`}
-                              className="font-mono font-medium text-gold-text underline-offset-2 hover:underline"
+                              className="font-mono font-medium text-foreground underline-offset-2 hover:underline"
                             >
                               {r.display_number}
                             </Link>

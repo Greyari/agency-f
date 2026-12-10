@@ -1,35 +1,44 @@
 /**
  * ============================================================================
  * @file CatalogPage.tsx
- * @description Halaman katalog layanan (`service_items`): daftar item tarif dengan
- *              filter pencarian, kategori, status aktif, pengelolaan item CRUD,
- *              serta pembukaan modal daftar harga bertanggal (`CatalogPricesDialog`).
+ * @description Halaman Daftar Tarif (Tariff Menu) layanan keagenan yang disusun
+ *              ke dalam 3 bagian resmi General Quotation PDF (`I`, `II`, `III`)
+ *              dengan dukungan tab pengelola Kategori Baris Invoice sekunder,
+ *              filter bagian/kategori/status aktif, unduh PDF General Quotation,
+ *              dan tautan ke halaman aturan harga per item.
  *
  * ALUR KERJA (CODE FLOW):
- * 1. State & Hak Akses: Memeriksa izin `catalog.manage` (tulis) dan
- *    `costs.view` (melihat kolom biaya/fee default).
- * 2. Pengambilan Data: Memuat daftar item via `GET /service-items` serta opsi
- *    kategori via `GET /invoice-line-categories`.
- * 3. CRUD & Harga: Menangani modal tambah/edit item, dialog konfirmasi hapus,
- *    serta modal `CatalogPricesDialog` saat tombol jumlah harga diklik.
+ * 1. State & Hak Akses: Memeriksa izin `catalog.manage`, `categories.manage`,
+ *    dan `costs.view` (melihat kolom fee default).
+ * 2. Pengambilan Data: Memuat item tarif via `GET /service-items` (dikelompokkan
+ *    per `quotation_section` `'I' | 'II' | 'III'`) dan kategori via
+ *    `GET /invoice-line-categories`.
+ * 3. CRUD & Navigasi: Mengelola item tarif (termasuk `quotationSection`) serta
+ *    kategori baris invoice, plus navigasi ke `/reference/catalog/:id/prices`.
  * ============================================================================
  */
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Download, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Download, Layers, LayoutGrid, List, Pencil, Plus, Search, Tag, Trash2 } from 'lucide-react'
 import { api } from '@/api/client'
 import { downloadFile } from '@/lib/download'
 import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useDirty } from '@/hooks/use-dirty'
 import { useCan } from '@/store/auth'
-import type { InvoiceLineCategory, ServiceItem, ServicePricingType } from '@/types'
+import type {
+  InvoiceLineCategory,
+  QuotationSection,
+  ServiceItem,
+  ServicePricingType,
+} from '@/types'
 import ResponsiveTable, { type RowAction, type TableColumn } from '@/components/ResponsiveTable'
 import PageHeader from '@/components/PageHeader'
+import TariffCanvasView from './TariffCanvasView'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,6 +51,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
@@ -61,10 +71,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 // ============================================================================
 // 1. DEFINISI TIPE DATA & KONSTANTA (TYPES & CONSTANTS)
 // ============================================================================
+
+const QUOTATION_SECTIONS: QuotationSection[] = ['I', 'II', 'III']
 
 const PRICING_TYPES: ServicePricingType[] = [
   'fixed_unit',
@@ -81,6 +94,7 @@ const PRICING_TYPES: ServicePricingType[] = [
  */
 type Form = {
   categoryId: string
+  quotationSection: QuotationSection
   code: string
   name: string
   pricingType: ServicePricingType
@@ -91,6 +105,7 @@ type Form = {
 
 const emptyForm: Form = {
   categoryId: '',
+  quotationSection: 'I',
   code: '',
   name: '',
   pricingType: 'fixed_unit',
@@ -99,21 +114,56 @@ const emptyForm: Form = {
   isActive: true,
 }
 
+/**
+ * Ringkasan singkat rumus `formula_config` untuk lencana transparansi tarif GR (Gross Ton).
+ */
+function formatFormulaSummary(item: ServiceItem): string | null {
+  const cfg = item.formula_config
+  if (!cfg || typeof cfg !== 'object') return null
+  if (item.pricing_type === 'gt_block_rate' && 'gt_block' in cfg) {
+    return `per ${String(cfg.gt_block)} GR × ${String(cfg.day_block ?? 1)}d`
+  }
+  if (item.pricing_type === 'fixed_plus_gt_min' && 'min_gt' in cfg) {
+    return `min ${String(cfg.min_gt)} GR`
+  }
+  if (
+    (item.pricing_type === 'tiered_gt_flat' || item.pricing_type === 'tiered_gt_hourly') &&
+    Array.isArray(cfg.tiers)
+  ) {
+    return `${cfg.tiers.length} GR tiers`
+  }
+  return null
+}
+
 // ============================================================================
 // 2. KOMPONEN UTAMA (MAIN COMPONENT)
 // ============================================================================
 
 /**
- * Katalog layanan yang dapat dibaca semua peran; modifikasi butuh `catalog.manage` dan kolom fee butuh `costs.view`.
+ * Halaman Daftar Tarif (Bagian I–III Quotation) & Kategori Baris Invoice sekunder.
  */
 export default function CatalogPage() {
   // --- A. State, Filter & Hak Akses ---
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const qc = useQueryClient()
   const canManage = useCan('catalog.manage')
+  const canManageCategories = useCan('categories.manage')
   const canSeeFee = useCan('costs.view')
 
+  const [mainTab, setMainTab] = useState<'tariffs' | 'categories'>('tariffs')
+  const viewMode: 'canvas' | 'list' = searchParams.get('view') === 'canvas' ? 'canvas' : 'list'
+  const setViewMode = (mode: 'canvas' | 'list') => {
+    const next = new URLSearchParams(searchParams)
+    if (mode === 'canvas') {
+      next.set('view', 'canvas')
+    } else {
+      next.delete('view')
+    }
+    setSearchParams(next, { replace: true })
+  }
+  const [sectionFilter, setSectionFilter] = useState<'all' | QuotationSection>('all')
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search, 300)
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -127,6 +177,13 @@ export default function CatalogPage() {
   const [quotationBusy, setQuotationBusy] = useState(false)
   const dirty = useDirty(dialogOpen, form)
 
+  // State CRUD sekunder untuk tab Kategori Baris Invoice
+  const [catDialogOpen, setCatDialogOpen] = useState(false)
+  const [catEditing, setCatEditing] = useState<InvoiceLineCategory | null>(null)
+  const [catName, setCatName] = useState('')
+  const [catDeleteTarget, setCatDeleteTarget] = useState<InvoiceLineCategory | null>(null)
+  const catDirty = useDirty(catDialogOpen, catName)
+
   const downloadQuotation = async () => {
     setQuotationBusy(true)
     try {
@@ -139,7 +196,7 @@ export default function CatalogPage() {
   }
 
   // --- B. Pengambilan Data & Mutasi CRUD ---
-  // [Tahap 1] Muat daftar item layanan & kategori
+  // [Tahap 1] Muat daftar item tarif & kategori
   const { data: rows = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['service-items', { search: debouncedSearch, categoryId: categoryFilter, activeOnly }],
     queryFn: async () =>
@@ -155,11 +212,41 @@ export default function CatalogPage() {
     placeholderData: keepPreviousData,
   })
 
-  const { data: categories = [] } = useQuery({
+  const {
+    data: categories = [],
+    isLoading: catLoading,
+    isError: catError,
+    refetch: refetchCategories,
+  } = useQuery({
     queryKey: ['invoice-line-categories'],
     queryFn: async () =>
       (await api.get<{ data: InvoiceLineCategory[] }>('/invoice-line-categories')).data.data,
   })
+
+  const groupedBySection = useMemo(() => {
+    const map: Record<QuotationSection, ServiceItem[]> = { I: [], II: [], III: [] }
+    for (const item of rows) {
+      const sec: QuotationSection =
+        item.quotation_section === 'II' || item.quotation_section === 'III'
+          ? item.quotation_section
+          : 'I'
+      map[sec].push(item)
+    }
+    return map
+  }, [rows])
+
+  const visibleSections = useMemo(
+    () =>
+      sectionFilter === 'all'
+        ? QUOTATION_SECTIONS.filter((sec) => groupedBySection[sec].length > 0)
+        : [sectionFilter],
+    [sectionFilter, groupedBySection],
+  )
+
+  const filteredRowsCount = useMemo(
+    () => visibleSections.reduce((sum, sec) => sum + groupedBySection[sec].length, 0),
+    [visibleSections, groupedBySection],
+  )
 
   const costPlus = form.pricingType === 'cost_plus_percent'
   // Peran dengan `catalog.manage` tanpa `costs.view` tidak menerima fee; jangan wajibkan atau kirim kosong saat edit.
@@ -167,11 +254,12 @@ export default function CatalogPage() {
   // Item yang sudah punya harga tidak boleh mengubah `pricingType` di backend.
   const typeLocked = !!editing && editing.prices_count > 0
 
-  // [Tahap 2] Simpan pembuatan atau pembaruan item katalog
+  // [Tahap 2] Simpan pembuatan atau pembaruan item tarif
   const save = useMutation({
     mutationFn: () => {
       const body: Record<string, unknown> = {
         categoryId: form.categoryId,
+        quotationSection: form.quotationSection,
         name: form.name,
         pricingType: form.pricingType,
         unit: form.unit.trim() === '' ? null : form.unit,
@@ -195,7 +283,7 @@ export default function CatalogPage() {
     },
   })
 
-  // [Tahap 3] Hapus item katalog setelah konfirmasi
+  // [Tahap 3] Hapus item tarif setelah konfirmasi
   const remove = useMutation({
     mutationFn: (item: ServiceItem) => api.delete(`/service-items/${item.id}`),
     onSuccess: () => {
@@ -206,9 +294,37 @@ export default function CatalogPage() {
     onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
   })
 
-  const openCreate = () => {
+  // [Tahap 4] Mutasi CRUD sekunder Kategori Baris Invoice
+  const saveCategory = useMutation({
+    mutationFn: () =>
+      catEditing
+        ? api.put(`/invoice-line-categories/${catEditing.id}`, { name: catName })
+        : api.post('/invoice-line-categories', { name: catName }),
+    onSuccess: () => {
+      toast.success(t('common.saved'))
+      setCatDialogOpen(false)
+      void qc.invalidateQueries({ queryKey: ['invoice-line-categories'] })
+    },
+    onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
+  })
+
+  const removeCategory = useMutation({
+    mutationFn: (cat: InvoiceLineCategory) => api.delete(`/invoice-line-categories/${cat.id}`),
+    onSuccess: () => {
+      toast.success(t('common.deleted'))
+      setCatDeleteTarget(null)
+      void qc.invalidateQueries({ queryKey: ['invoice-line-categories'] })
+    },
+    onError: (e) => toast.error(getErrorMessage(e, t('common.error'))),
+  })
+
+  const openCreate = (defaultSection?: QuotationSection) => {
     setEditing(null)
-    setForm(emptyForm)
+    setForm({
+      ...emptyForm,
+      quotationSection:
+        defaultSection ?? (sectionFilter !== 'all' ? sectionFilter : 'I'),
+    })
     setFieldErrors({})
     setDialogOpen(true)
   }
@@ -218,6 +334,10 @@ export default function CatalogPage() {
     setFieldErrors({})
     setForm({
       categoryId: item.category_id,
+      quotationSection:
+        item.quotation_section === 'II' || item.quotation_section === 'III'
+          ? item.quotation_section
+          : 'I',
       code: item.code,
       name: item.name,
       pricingType: item.pricing_type,
@@ -228,30 +348,44 @@ export default function CatalogPage() {
     setDialogOpen(true)
   }
 
-  // Konfigurasi kolom & aksi untuk ResponsiveTable
+  // Konfigurasi kolom & aksi untuk ResponsiveTable item tarif
   const columns: TableColumn<ServiceItem>[] = [
     {
       key: 'code',
       header: t('reference.catalog.code'),
       className: 'whitespace-nowrap',
       render: (item) => (
-        <span className="font-mono text-xs font-semibold text-gold-text">{item.code}</span>
+        <span className="font-mono text-xs font-semibold text-foreground">{item.code}</span>
       ),
     },
     {
       key: 'name',
       header: t('common.name'),
-      render: (item) => <span className="font-medium">{item.name}</span>,
-    },
-    {
-      key: 'category',
-      header: t('reference.catalog.category'),
-      render: (item) => item.category?.name ?? '—',
+      render: (item) => (
+        <div className="space-y-0.5">
+          <div className="font-medium">{item.name}</div>
+          {item.category?.name && (
+            <div className="text-xs text-muted-foreground">{item.category.name}</div>
+          )}
+        </div>
+      ),
     },
     {
       key: 'pricingType',
       header: t('reference.catalog.pricingTypeLabel'),
-      render: (item) => t(`reference.catalog.pricingType.${item.pricing_type}`),
+      render: (item) => {
+        const formulaHint = formatFormulaSummary(item)
+        return (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="outline" className="font-normal">
+              {t(`reference.catalog.pricingType.${item.pricing_type}`)}
+            </Badge>
+            {formulaHint && (
+              <span className="font-mono text-[11px] text-muted-foreground">{formulaHint}</span>
+            )}
+          </div>
+        )
+      },
     },
     {
       key: 'unit',
@@ -323,14 +457,44 @@ export default function CatalogPage() {
       ]
     : []
 
+  const categoryColumns: TableColumn<InvoiceLineCategory>[] = [
+    {
+      key: 'name',
+      header: t('common.name'),
+      render: (cat) => <span className="font-medium">{cat.name}</span>,
+    },
+  ]
+
+  const categoryActions: RowAction<InvoiceLineCategory>[] = canManageCategories
+    ? [
+        {
+          key: 'edit',
+          label: t('common.edit'),
+          icon: Pencil,
+          onClick: (cat) => {
+            setCatEditing(cat)
+            setCatName(cat.name)
+            setCatDialogOpen(true)
+          },
+        },
+        {
+          key: 'delete',
+          label: t('common.delete'),
+          icon: Trash2,
+          destructive: true,
+          onClick: setCatDeleteTarget,
+        },
+      ]
+    : []
+
   // --- C. Render Antarmuka (JSX) ---
   return (
     <div className="space-y-5">
       {/* Header Halaman */}
       <PageHeader
-        breadcrumbs={[{ label: t('reference.serviceItems') }]}
-        title={t('reference.serviceItems')}
-        subtitle={t('reference.catalog.subtitle')}
+        breadcrumbs={[{ label: t('reference.tariffMenuTitle') }]}
+        title={t('reference.tariffMenuTitle')}
+        subtitle={t('reference.tariffMenuSubtitle')}
         actions={
           <>
             <Button
@@ -344,77 +508,226 @@ export default function CatalogPage() {
               <Download className="size-4" />
               {quotationBusy ? t('invoices.downloading') : t('reference.catalog.downloadQuotation')}
             </Button>
-            {canManage && (
+            {mainTab === 'tariffs' && canManage && (
               <Button
                 size="sm"
                 className="h-9 rounded-full px-4 gap-1.5 shadow-2xs"
-                onClick={openCreate}
+                onClick={() => openCreate()}
               >
                 <Plus className="size-4" />
                 {t('reference.catalog.addItem')}
+              </Button>
+            )}
+            {mainTab === 'categories' && canManageCategories && (
+              <Button
+                size="sm"
+                className="h-9 rounded-full px-4 gap-1.5 shadow-2xs"
+                onClick={() => {
+                  setCatEditing(null)
+                  setCatName('')
+                  setCatDialogOpen(true)
+                }}
+              >
+                <Plus className="size-4" />
+                {t('common.add')}
               </Button>
             )}
           </>
         }
       />
 
-      {/* Bar Filter & Pencarian */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-2xs md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-wrap items-center gap-3 flex-1">
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" />
-            <Input
-              className="pl-9 rounded-full"
-              placeholder={t('common.search')}
-              aria-label={t('common.search')}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
+      {/* Tab Utama: Daftar Tarif (Bagian I-III) vs Kategori Baris Sekunder + Toggle Canvas/List */}
+      <Tabs
+        value={mainTab}
+        onValueChange={(v) => setMainTab(v as 'tariffs' | 'categories')}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TabsList className="h-auto max-w-full flex-wrap rounded-2xl sm:rounded-full">
+            <TabsTrigger value="tariffs" className="rounded-full gap-1.5 whitespace-normal">
+              <Layers className="size-3.5 shrink-0" />
+              {t('reference.tabSections')}
+            </TabsTrigger>
+            <TabsTrigger value="categories" className="rounded-full gap-1.5 whitespace-normal">
+              <Tag className="size-3.5 shrink-0" />
+              {t('reference.tabCategories')} ({categories.length})
+            </TabsTrigger>
+          </TabsList>
 
-          <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-            <SelectTrigger
-              className="w-full sm:w-56 rounded-full"
-              aria-label={t('reference.catalog.category')}
+          {mainTab === 'tariffs' && (
+            <div
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-2xs"
+              role="group"
+              aria-label="Tariff Menu View Mode"
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t('reference.catalog.allCategories')}</SelectItem>
-              {categories.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={activeOnly} onCheckedChange={(v) => setActiveOnly(v === true)} />
-            {t('reference.catalog.activeOnly')}
-          </label>
+              <Button
+                type="button"
+                size="sm"
+                variant={viewMode === 'canvas' ? 'default' : 'ghost'}
+                className="h-7 rounded-full px-3 text-xs gap-1.5"
+                onClick={() => setViewMode('canvas')}
+                data-testid="tariff-view-canvas"
+              >
+                <LayoutGrid className="size-3.5" />
+                {t('reference.catalog.canvasView')}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={viewMode === 'list' ? 'default' : 'ghost'}
+                className="h-7 rounded-full px-3 text-xs gap-1.5"
+                onClick={() => setViewMode('list')}
+                data-testid="tariff-view-list"
+              >
+                <List className="size-3.5" />
+                {t('reference.catalog.listView')}
+              </Button>
+            </div>
+          )}
         </div>
 
-        {!isLoading && !isError && (
-          <div className="text-xs text-muted-foreground tabular-nums">
-            {t('common.total', { count: rows.length })}
+        <TabsContent value="tariffs" className="mt-4 space-y-5">
+          {viewMode === 'canvas' ? (
+            <TariffCanvasView
+              items={rows}
+              canManage={canManage}
+              canSeeFee={canSeeFee}
+              onAddItem={(sec) => openCreate(sec)}
+              onEditItem={openEdit}
+              onOpenPrices={(item) => navigate(`/reference/catalog/${item.id}/prices`)}
+              onDownloadQuotation={() => void downloadQuotation()}
+              quotationBusy={quotationBusy}
+            />
+          ) : (
+            <>
+              {/* Bar Filter Bagian Quotation, Pencarian & Kategori */}
+          <div className="space-y-3 rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={sectionFilter === 'all' ? 'default' : 'outline'}
+                className="h-8 rounded-full px-3.5 text-xs"
+                onClick={() => setSectionFilter('all')}
+              >
+                {t('reference.catalog.allSections')} ({rows.length})
+              </Button>
+              {QUOTATION_SECTIONS.map((sec) => (
+                <Button
+                  key={sec}
+                  type="button"
+                  size="sm"
+                  variant={sectionFilter === sec ? 'default' : 'outline'}
+                  className="h-8 rounded-full px-3.5 text-xs"
+                  onClick={() => setSectionFilter(sec)}
+                >
+                  {t(`reference.catalog.sectionsShort.${sec}`)} ({groupedBySection[sec].length})
+                </Button>
+              ))}
+            </div>
+
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <div className="flex flex-wrap items-center gap-3 flex-1">
+                <div className="relative w-full sm:max-w-xs">
+                  <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" />
+                  <Input
+                    className="pl-9 rounded-full"
+                    placeholder={t('common.search')}
+                    aria-label={t('common.search')}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+
+                <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                  <SelectTrigger
+                    className="w-full sm:w-56 rounded-full"
+                    aria-label={t('reference.catalog.category')}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{t('reference.catalog.allCategories')}</SelectItem>
+                    {categories.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={activeOnly} onCheckedChange={(v) => setActiveOnly(v === true)} />
+                  {t('reference.catalog.activeOnly')}
+                </label>
+              </div>
+
+              {!isLoading && !isError && (
+                <div className="text-xs text-muted-foreground tabular-nums">
+                  {t('common.total', { count: filteredRowsCount })}
+                </div>
+              )}
+            </div>
           </div>
-        )}
-      </div>
 
-      {/* Tabel Data Responsif */}
-      <ResponsiveTable<ServiceItem>
-        rows={rows}
-        rowKey={(item) => item.id}
-        columns={columns}
-        actions={actions}
-        isLoading={isLoading}
-        isError={isError}
-        onRetry={() => void refetch()}
-        emptyText={t('reference.catalog.noItems')}
-      />
+          {/* Daftar Item Tarif Dikelompokkan per Bagian Quotation (I, II, III) */}
+          {!isLoading && !isError && filteredRowsCount === 0 ? (
+            <div className="rounded-2xl border border-border bg-card py-12 text-center text-sm text-muted-foreground shadow-2xs">
+              {t('reference.catalog.noItems')}
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {(isLoading || isError ? QUOTATION_SECTIONS.slice(0, 1) : visibleSections).map(
+                (sec) => (
+                  <Card key={sec} className="rounded-2xl shadow-2xs overflow-hidden">
+                    <CardHeader className="border-b border-border/70 bg-muted/30 py-3 px-4 sm:px-5 flex flex-row items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Badge variant="default" className="font-mono text-xs shrink-0">
+                          {sec}
+                        </Badge>
+                        <CardTitle className="text-sm font-semibold truncate">
+                          {t(`reference.catalog.sections.${sec}`)}
+                        </CardTitle>
+                      </div>
+                      <span className="text-xs text-muted-foreground tabular-nums shrink-0">
+                        {groupedBySection[sec].length}
+                      </span>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                      <ResponsiveTable<ServiceItem>
+                        rows={groupedBySection[sec]}
+                        rowKey={(item) => item.id}
+                        columns={columns}
+                        actions={actions}
+                        isLoading={isLoading}
+                        isError={isError}
+                        onRetry={() => void refetch()}
+                        emptyText={t('reference.catalog.noItems')}
+                      />
+                    </CardContent>
+                  </Card>
+                ),
+              )}
+            </div>
+          )}
+            </>
+          )}
+        </TabsContent>
 
-      {/* Modal Tambah / Edit Item Katalog */}
+        <TabsContent value="categories" className="mt-4">
+          <ResponsiveTable<InvoiceLineCategory>
+            rows={categories}
+            rowKey={(cat) => cat.id}
+            columns={categoryColumns}
+            actions={categoryActions}
+            isLoading={catLoading}
+            isError={catError}
+            onRetry={() => void refetchCategories()}
+            emptyText={t('reference.noRows')}
+          />
+        </TabsContent>
+      </Tabs>
+
+      {/* Modal Tambah / Edit Item Tarif */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen} dirty={dirty}>
         <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
@@ -430,24 +743,48 @@ export default function CatalogPage() {
               save.mutate()
             }}
           >
-            <div className="grid gap-2">
-              <Label htmlFor="item-category">{t('reference.catalog.category')} *</Label>
-              <Select
-                value={form.categoryId || undefined}
-                onValueChange={(v) => setForm((f) => ({ ...f, categoryId: v }))}
-              >
-                <SelectTrigger id="item-category" aria-invalid={!!fieldErrors.categoryId}>
-                  <SelectValue placeholder="—" />
-                </SelectTrigger>
-                <SelectContent>
-                  {categories.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FieldError message={fieldErrors.categoryId} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-2">
+                <Label htmlFor="item-section">{t('reference.catalog.sectionLabel')} *</Label>
+                <Select
+                  value={form.quotationSection}
+                  onValueChange={(v) =>
+                    setForm((f) => ({ ...f, quotationSection: v as QuotationSection }))
+                  }
+                >
+                  <SelectTrigger id="item-section" aria-invalid={!!fieldErrors.quotationSection}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {QUOTATION_SECTIONS.map((sec) => (
+                      <SelectItem key={sec} value={sec}>
+                        {t(`reference.catalog.sectionsShort.${sec}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FieldError message={fieldErrors.quotationSection} />
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="item-category">{t('reference.catalog.category')} *</Label>
+                <Select
+                  value={form.categoryId || undefined}
+                  onValueChange={(v) => setForm((f) => ({ ...f, categoryId: v }))}
+                >
+                  <SelectTrigger id="item-category" aria-invalid={!!fieldErrors.categoryId}>
+                    <SelectValue placeholder="—" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FieldError message={fieldErrors.categoryId} />
+              </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -598,9 +935,77 @@ export default function CatalogPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="rounded-full">{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
+              <AlertDialogAction
               className="rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => deleteTarget && remove.mutate(deleteTarget)}
+            >
+              {t('common.delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Modal Tambah / Edit Kategori Baris Invoice */}
+      <Dialog open={catDialogOpen} onOpenChange={setCatDialogOpen} dirty={catDirty}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {catEditing ? t('common.edit') : t('common.add')} —{' '}
+              {t('reference.invoiceLineCategories')}
+            </DialogTitle>
+            <DialogDescription>{t('reference.invoiceLineCategories')}</DialogDescription>
+          </DialogHeader>
+          <form
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              saveCategory.mutate()
+            }}
+          >
+            <div className="grid gap-2">
+              <Label htmlFor="cat-name">{t('common.name')} *</Label>
+              <Input
+                id="cat-name"
+                required
+                value={catName}
+                onChange={(e) => setCatName(e.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-full"
+                onClick={() => setCatDialogOpen(false)}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="submit"
+                className="rounded-full"
+                disabled={saveCategory.isPending || !catName.trim()}
+              >
+                {saveCategory.isPending ? t('common.saving') : t('common.save')}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog Konfirmasi Hapus Kategori */}
+      <AlertDialog open={!!catDeleteTarget} onOpenChange={(o) => !o && setCatDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('common.confirmDeleteTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('reference.confirmDeleteCategoryBody')}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-full">{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              className="rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => catDeleteTarget && removeCategory.mutate(catDeleteTarget)}
             >
               {t('common.delete')}
             </AlertDialogAction>

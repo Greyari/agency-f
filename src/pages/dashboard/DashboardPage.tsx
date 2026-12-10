@@ -2,17 +2,17 @@
  * ============================================================================
  * @file DashboardPage.tsx
  * @description Halaman beranda operasional (Enterprise Bento Dashboard) dengan
- *              palet Antique Gold (`#C7A961`) dan data live dari API `/dashboard`
- *              serta antrean `/job-orders`:
+ *              palet Standard Monochrome Black & White serta data live dari API
+ *              `/dashboard` dan antrean `/job-orders`:
  *              - Header ringkas dengan tombol aksi cepat berbentuk pill
- *              - Row 1: 4 kartu KPI (`rounded-2xl`, 1 kartu hero gradien emas + 3 metrik)
- *              - Row 2 (12-col Bento): Grafik Batang Pill antrean, Ringkasan Billing,
- *                Semi-Circle Gauge kesiapan penagihan, & Jam Server Wave Card
+ *              - Row 1: 4 kartu KPI (`rounded-2xl`, 1 kartu hero monokrom + 3 metrik)
+ *              - Row 2 (12-col Bento): Grafik Batang Pill antrean, Ringkasan Antrean,
+ *                Semi-Circle Gauge kesiapan penagihan, & Jam Operasional Wave Card
  *              - Row 3 (Full Width): Daftar Job Order prioritas berbasis `<ResponsiveTable>`
  *
  * ALUR KERJA (DASHBOARD DATA FLOW):
  * 1. Mengambil ringkasan metrik operasional via `GET /dashboard` (TanStack Query).
- * 2. Mengambil daftar job order sesuai tab status aktif (`ongoing`/`enquiry`/`departed`)
+ * 2. Mengambil daftar job order sesuai tab status aktif (`ongoing`/`appointed`/`enquiry`/`departed`)
  *    melalui `GET /job-orders` dengan pencarian lokal/server.
  * 3. Merender Bento Grid responsif beserta tabel/kartu mobile dan navigasi detail.
  * ============================================================================
@@ -29,7 +29,6 @@ import {
   Eye,
   FileClock,
   FileWarning,
-  Inbox,
   Layers,
   ReceiptText,
   RefreshCw,
@@ -40,7 +39,7 @@ import { api } from '@/api/client'
 import { formatDate } from '@/lib/format'
 import { picNames } from '@/lib/jobOrders'
 import { useAuthStore } from '@/store/auth'
-import type { JobOrder, Paginated } from '@/types'
+import type { DashboardCounts, JobOrder, Paginated } from '@/types'
 import BillingStatusBadge from '@/components/BillingStatusBadge'
 import PageHeader from '@/components/PageHeader'
 import ResponsiveTable, {
@@ -57,14 +56,7 @@ import { QueryError } from '@/components/ui/query-error'
 // ============================================================================
 
 /** Ringkasan metrik dari endpoint `GET /dashboard`. */
-interface Stats {
-  enquiries: number
-  ongoing: number
-  departedThisMonth: number
-  uninvoiced: number
-  unpaidInvoices: number
-  draftInvoices: number
-}
+type Stats = DashboardCounts
 
 /** Titik data batang untuk grafik ringkasan pipeline operasional. */
 interface PipelinePoint {
@@ -122,7 +114,7 @@ function PipelinePillBarChart({
         </span>
       </div>
 
-      <div className="grid grid-cols-6 items-end gap-2 pt-7 sm:gap-3">
+      <div className="grid grid-cols-4 items-end gap-2 pt-7 sm:grid-cols-7 sm:gap-3">
         {points.map((p, idx) => {
           const isEmpty = p.value === 0
           const isPeak = idx === peakIdx && p.value > 0
@@ -325,7 +317,7 @@ function ServerClockWaveCard({
   })
 
   return (
-    <div className="relative flex min-h-[168px] flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#231d12] via-[#3a2f1a] to-[#5e4918] p-4 text-white shadow-sm sm:p-5">
+    <div className="relative flex min-h-[168px] flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-zinc-900 via-zinc-800 to-zinc-700 p-4 text-white shadow-sm dark:from-zinc-950 dark:via-zinc-900 dark:to-zinc-800 sm:p-5">
       <svg
         viewBox="0 0 320 200"
         preserveAspectRatio="none"
@@ -335,23 +327,23 @@ function ServerClockWaveCard({
         <path
           d="M-40 165 C 40 95, 120 190, 210 105 C 270 50, 310 80, 360 25"
           fill="none"
-          stroke="rgba(226,208,165,0.32)"
+          stroke="rgba(244,244,245,0.28)"
           strokeWidth="1.4"
         />
         <path
           d="M-40 190 C 50 115, 140 205, 230 120 C 290 65, 320 105, 360 50"
           fill="none"
-          stroke="rgba(199,169,97,0.35)"
+          stroke="rgba(212,212,216,0.25)"
           strokeWidth="1.2"
         />
-        <circle cx="285" cy="30" r="85" fill="none" stroke="rgba(250,245,234,0.14)" strokeWidth="1" />
+        <circle cx="285" cy="30" r="85" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="1" />
       </svg>
 
       <div className="relative z-10 flex items-center justify-between">
-        <span className="text-xs font-medium text-gold-200/90">
+        <span className="text-xs font-medium text-zinc-300">
           {isId ? 'Waktu Operasional' : 'Operations Clock'}
         </span>
-        <span className="rounded-full border border-gold-300/30 bg-white/10 px-2 py-0.5 font-mono text-[10px] text-gold-100">
+        <span className="rounded-full border border-white/20 bg-white/10 px-2 py-0.5 font-mono text-[10px] text-zinc-100">
           LIVE
         </span>
       </div>
@@ -360,7 +352,7 @@ function ServerClockWaveCard({
         <div className="font-mono text-3xl font-bold tracking-wider text-white drop-shadow-xs tabular-nums">
           {timeStr}
         </div>
-        <p className="mt-0.5 text-[11px] text-gold-200/80">{dateStr}</p>
+        <p className="mt-0.5 text-[11px] text-zinc-300">{dateStr}</p>
       </div>
 
       <div className="relative z-10 flex items-center justify-center pt-1">
@@ -372,7 +364,7 @@ function ServerClockWaveCard({
           }}
           title={isId ? 'Segarkan Data' : 'Refresh Data'}
           aria-label={isId ? 'Segarkan Data' : 'Refresh Data'}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-gold-400 text-[#1f1a10] shadow-sm transition-transform hover:scale-105 hover:bg-gold-300 active:scale-95"
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-zinc-900 shadow-sm transition-transform hover:scale-105 hover:bg-zinc-200 active:scale-95"
         >
           <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
         </button>
@@ -396,7 +388,9 @@ export default function DashboardPage() {
   const isId = i18n.language?.startsWith('id')
   const locale = isId ? 'id-ID' : 'en-US'
 
-  const [queueTab, setQueueTab] = useState<'ongoing' | 'enquiry' | 'departed'>('ongoing')
+  const [queueTab, setQueueTab] = useState<'ongoing' | 'appointed' | 'enquiry' | 'departed'>(
+    'ongoing',
+  )
   const [search, setSearch] = useState('')
   const watchlistRef = useRef<HTMLElement | null>(null)
 
@@ -434,6 +428,13 @@ export default function DashboardPage() {
         shortLabel: t('board.enquiry'),
         value: data?.enquiries ?? 0,
         to: '/job-orders?status=enquiry',
+      },
+      {
+        key: 'appointed',
+        label: t('dashboard.appointed'),
+        shortLabel: t('board.appointed'),
+        value: data?.appointed ?? 0,
+        to: '/job-orders?status=appointed',
       },
       {
         key: 'ongoing',
@@ -477,6 +478,13 @@ export default function DashboardPage() {
   const queueHighlights = useMemo(
     () => [
       {
+        key: 'appointed',
+        label: t('dashboard.appointed'),
+        value: data?.appointed,
+        to: '/job-orders?status=appointed',
+        icon: Anchor,
+      },
+      {
         key: 'uninvoiced',
         label: t('dashboard.uninvoiced'),
         value: data?.uninvoiced,
@@ -497,18 +505,11 @@ export default function DashboardPage() {
         to: '/invoices?status=draft',
         icon: FileClock,
       },
-      {
-        key: 'enquiries',
-        label: t('dashboard.enquiries'),
-        value: data?.enquiries,
-        to: '/job-orders?status=enquiry',
-        icon: Inbox,
-      },
     ],
     [data, t],
   )
 
-  const jumpToQueue = (tab: 'ongoing' | 'enquiry' | 'departed') => {
+  const jumpToQueue = (tab: 'ongoing' | 'appointed' | 'enquiry' | 'departed') => {
     setQueueTab(tab)
     watchlistRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
@@ -627,7 +628,7 @@ export default function DashboardPage() {
         }
       />
 
-      {/* Row 1: 4 Bento KPI Cards (1 Hero Gold Gradient + 3 Crisp Metric Cards) */}
+      {/* Row 1: 4 Bento KPI Cards (1 Hero Monochrome Card + 3 Crisp Metric Cards) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="gold-hero-gradient relative overflow-hidden rounded-2xl p-5 shadow-sm">
           <div className="flex items-center justify-between gap-2">
@@ -637,7 +638,7 @@ export default function DashboardPage() {
             <Link
               to="/job-orders?status=ongoing"
               aria-label={t('dashboard.ongoing')}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#1f1a10] shadow-2xs transition-transform hover:scale-105"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-background text-foreground shadow-2xs transition-transform hover:scale-105"
             >
               <ArrowUpRight className="h-4 w-4" />
             </Link>
@@ -646,30 +647,31 @@ export default function DashboardPage() {
             {data?.ongoing ?? '—'}
           </p>
           <p className="mt-3 truncate text-xs font-medium opacity-85">
-            {t('dashboard.enquiries')}: {data?.enquiries ?? '—'}
+            {t('dashboard.appointed')}: {data?.appointed ?? '—'} · {t('dashboard.enquiries')}:{' '}
+            {data?.enquiries ?? '—'}
           </p>
         </div>
 
         <div className="rounded-2xl border border-border bg-card p-5 shadow-2xs">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-medium text-foreground/85">
-              {t('dashboard.enquiries')}
+              {t('dashboard.appointed')}
             </span>
             <button
               type="button"
-              onClick={() => jumpToQueue('enquiry')}
-              aria-label={t('dashboard.enquiries')}
+              onClick={() => jumpToQueue('appointed')}
+              aria-label={t('dashboard.appointed')}
               className="flex h-8 w-8 items-center justify-center rounded-full border border-border text-foreground/80 transition-colors hover:bg-accent"
             >
               <ArrowUpRight className="h-4 w-4" />
             </button>
           </div>
           <p className="mt-3 font-mono text-4xl font-bold tracking-tight text-foreground tabular-nums">
-            {data?.enquiries ?? '—'}
+            {data?.appointed ?? '—'}
           </p>
           <p className="mt-3 truncate text-xs text-muted-foreground">
             <Link to="/job-orders?status=enquiry" className="text-gold-text hover:underline">
-              {t('board.enquiry')} →
+              {t('board.enquiry')} ({data?.enquiries ?? '—'}) →
             </Link>
           </p>
         </div>
@@ -815,8 +817,8 @@ export default function DashboardPage() {
           </div>
 
           <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="inline-flex self-start rounded-full border border-border bg-muted/60 p-0.5 sm:self-auto">
-              {(['ongoing', 'enquiry', 'departed'] as const).map((tab) => (
+            <div className="inline-flex self-start overflow-x-auto rounded-full border border-border bg-muted/60 p-0.5 sm:self-auto">
+              {(['ongoing', 'appointed', 'enquiry', 'departed'] as const).map((tab) => (
                 <button
                   key={tab}
                   type="button"

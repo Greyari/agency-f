@@ -20,16 +20,18 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Eye, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { api } from '@/api/client'
 import { getErrorMessage } from '@/lib/errors'
+import { clientLookup } from '@/lib/lookups'
 import { useDirty } from '@/hooks/use-dirty'
 import { useCan } from '@/store/auth'
 import type { ReferenceRow } from '@/types'
 import PageHeader from '@/components/PageHeader'
 import ResponsiveTable, { type RowAction, type TableColumn } from '@/components/ResponsiveTable'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -77,7 +79,7 @@ type FieldDef = {
   /** Key terjemahan label kolom/field */
   labelKey: string
   /** Tipe input form (default: text) */
-  type?: 'text' | 'number' | 'textarea' | 'select'
+  type?: 'text' | 'number' | 'textarea' | 'select' | 'client'
   /** Opsi pilihan jika `type === 'select'` */
   options?: { value: string; labelKey: string }[]
   /** Nilai bawaan saat membuat rekaman baru */
@@ -89,6 +91,8 @@ type FieldDef = {
   /** Atribut `min` untuk input numerik */
   min?: string
 }
+
+const activeClientLookup = clientLookup(true)
 
 /**
  * Konfigurasi tabel referensi yang didukung halaman ini (`config/permissions.php`):
@@ -144,6 +148,12 @@ const TABLES: Record<
         ],
       },
       { key: 'exVesselName', column: 'ex_vessel_name', labelKey: 'reference.exVesselName' },
+      {
+        key: 'defaultClientId',
+        column: 'default_client_id',
+        labelKey: 'reference.defaultClient',
+        type: 'client',
+      },
     ],
   },
   'invoice-line-categories': {
@@ -167,6 +177,7 @@ export default function ReferencePage() {
   // --- A. State, Konfigurasi & Hak Akses ---
   const { t } = useTranslation()
   const { table = '' } = useParams()
+  const navigate = useNavigate()
   const qc = useQueryClient()
   const config = TABLES[table]
   // useCan('') selalu mengembalikan false sehingga hook tetap dipanggil secara konsisten.
@@ -209,8 +220,15 @@ export default function ReferencePage() {
 
   // [Tahap 2] Simpan pembuatan atau pembaruan baris referensi
   const save = useMutation({
-    mutationFn: () =>
-      editing ? api.put(`/${table}/${editing.id}`, form) : api.post(`/${table}`, form),
+    mutationFn: () => {
+      const payload: Record<string, unknown> = { ...form }
+      if ('defaultClientId' in payload && payload.defaultClientId === '') {
+        payload.defaultClientId = null
+      }
+      return editing
+        ? api.put(`/${table}/${editing.id}`, payload)
+        : api.post(`/${table}`, payload)
+    },
     onSuccess: () => {
       toast.success(t('common.saved'))
       setDialogOpen(false)
@@ -263,6 +281,14 @@ export default function ReferencePage() {
         header: t(f.labelKey),
         align: f.type === 'number' ? 'right' : 'left',
         render: (row) => {
+          if (f.type === 'client') {
+            const client = row.default_client as { id: string; name: string } | null | undefined
+            return client ? (
+              <span className="font-medium text-foreground">{client.name}</span>
+            ) : (
+              <span className="text-muted-foreground">—</span>
+            )
+          }
           const raw = row[f.column]
           if (f.type === 'select' && f.options) {
             const opt = f.options.find((o) => o.value === raw)
@@ -270,6 +296,17 @@ export default function ReferencePage() {
             return <Badge variant="outline">{text}</Badge>
           }
           const val = raw === null || raw === undefined || raw === '' ? '—' : String(raw)
+          if (idx === 0 && table === 'vessels') {
+            return (
+              <Link
+                to={`/reference/vessels/${row.id}`}
+                onClick={(e) => e.stopPropagation()}
+                className="font-semibold text-foreground underline-offset-2 hover:underline"
+              >
+                {val}
+              </Link>
+            )
+          }
           if (idx === 0) return <span className="font-medium">{val}</span>
           if (f.type === 'number') return <span className="font-mono text-xs tabular-nums">{val}</span>
           return val
@@ -291,23 +328,35 @@ export default function ReferencePage() {
       : []),
   ]
 
-  const actions: RowAction<ReferenceRow>[] = canManage
-    ? [
-        {
-          key: 'edit',
-          label: t('common.edit'),
-          icon: Pencil,
-          onClick: openEdit,
-        },
-        {
-          key: 'delete',
-          label: t('common.delete'),
-          icon: Trash2,
-          destructive: true,
-          onClick: setDeleteTarget,
-        },
-      ]
-    : []
+  const actions: RowAction<ReferenceRow>[] = [
+    ...(table === 'vessels'
+      ? [
+          {
+            key: 'history',
+            label: t('reference.vesselDetail'),
+            icon: Eye,
+            onClick: (row: ReferenceRow) => navigate(`/reference/vessels/${row.id}`),
+          } satisfies RowAction<ReferenceRow>,
+        ]
+      : []),
+    ...(canManage
+      ? [
+          {
+            key: 'edit',
+            label: t('common.edit'),
+            icon: Pencil,
+            onClick: openEdit,
+          },
+          {
+            key: 'delete',
+            label: t('common.delete'),
+            icon: Trash2,
+            destructive: true,
+            onClick: setDeleteTarget,
+          },
+        ]
+      : []),
+  ]
 
   // --- C. Render Antarmuka (JSX) ---
   return (
@@ -354,6 +403,7 @@ export default function ReferencePage() {
         rowKey={(row) => row.id}
         columns={columns}
         actions={actions}
+        onRowClick={table === 'vessels' ? (row) => navigate(`/reference/vessels/${row.id}`) : undefined}
         isLoading={isLoading}
         isError={isError}
         onRetry={() => void refetch()}
@@ -377,14 +427,27 @@ export default function ReferencePage() {
             }}
           >
             {config.fields.map((f) => {
-              const spanFull = f.key === 'name' || f.key === 'exVesselName' || f.type === 'textarea'
+              const spanFull =
+                f.key === 'name' ||
+                f.key === 'exVesselName' ||
+                f.key === 'defaultClientId' ||
+                f.type === 'textarea'
               return (
                 <div key={f.key} className={`grid gap-2 ${spanFull ? 'sm:col-span-2' : ''}`}>
                   <Label htmlFor={`ref-${f.key}`}>
                     {t(f.labelKey)}
                     {f.required ? ' *' : ''}
                   </Label>
-                  {f.type === 'select' && f.options ? (
+                  {f.type === 'client' ? (
+                    <SearchableSelect
+                      {...activeClientLookup}
+                      aria-label={t(f.labelKey)}
+                      placeholder={t('reference.defaultClientPlaceholder')}
+                      clearable
+                      value={(form[f.key] as string) || null}
+                      onChange={(v) => setForm((prev) => ({ ...prev, [f.key]: v ?? '' }))}
+                    />
+                  ) : f.type === 'select' && f.options ? (
                     <Select
                       value={(form[f.key] as string) || undefined}
                       onValueChange={(v) => setForm((prev) => ({ ...prev, [f.key]: v }))}

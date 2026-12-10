@@ -338,9 +338,16 @@ export default function CatalogPricesPage() {
         subtitle={item ? t(`reference.catalog.pricingType.${item.pricing_type}`) : undefined}
         badge={
           item ? (
-            <Badge variant={item.is_active ? 'secondary' : 'outline'}>
-              {item.is_active ? t('common.active') : t('common.inactive')}
-            </Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              {item.quotation_section && (
+                <Badge variant="outline" className="font-mono text-xs">
+                  {t(`reference.catalog.sectionsShort.${item.quotation_section}`)}
+                </Badge>
+              )}
+              <Badge variant={item.is_active ? 'secondary' : 'outline'}>
+                {item.is_active ? t('common.active') : t('common.inactive')}
+              </Badge>
+            </div>
           ) : undefined
         }
         actions={
@@ -371,7 +378,7 @@ export default function CatalogPricesPage() {
             <CardContent className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
               <div>
                 <div className="text-xs text-muted-foreground">{t('reference.catalog.code')}</div>
-                <div className="font-mono font-semibold text-gold-text">{item.code}</div>
+                <div className="font-mono font-semibold text-foreground">{item.code}</div>
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">

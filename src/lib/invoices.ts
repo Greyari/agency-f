@@ -61,8 +61,5 @@ export function invalidateInvoices(qc: QueryClient, ids: { invoiceId?: string; j
   })
   void qc.invalidateQueries({ queryKey: ['job-orders'] })
   void qc.invalidateQueries({ queryKey: ['dashboard'] })
-  // The money screens read invoices too, and the client keeps their answer for a minute.
-  void qc.invalidateQueries({ queryKey: ['executive-dashboard'] })
-  void qc.invalidateQueries({ queryKey: ['revenue'] })
-  void qc.invalidateQueries({ queryKey: ['profit'] })
+  void qc.invalidateQueries({ queryKey: ['vessel-history'] })
 }

@@ -2,21 +2,21 @@
  * ============================================================================
  * @file index.css
  * @description Konfigurasi Tailwind CSS v4, font lokal Roboto Variable, serta
- *              sistem palet warna OKLCH Antique Gold (#C7A961) untuk Light &
- *              Dark Mode, status semantik, animasi, dan gaya cetak (@media print).
+ *              sistem palet warna OKLCH Standard Monochrome Black & White
+ *              untuk Light & Dark Mode, status semantik, highlight revisi,
+ *              animasi, dan gaya cetak (@media print).
  *
- * PALET UTAMA (ANTIQUE GOLD & CHAMPAGNE CREAM):
- * - #C7A961 -> oklch(0.7459 0.0978 87.39) (Primary Antique Gold)
- * - #D5BD82 -> oklch(0.8051 0.0814 88.32) (Champagne Step 1)
- * - #E2D0A5 -> oklch(0.8617 0.0601 87.98) (Champagne Step 2)
- * - #EFE4CA -> oklch(0.9208 0.0364 87.80) (Soft Cream Accent)
- * - #FAF5EA -> oklch(0.9710 0.0155 86.42) (Ivory Cream Surface)
+ * PALET UTAMA (STANDARD MONOCHROME BLACK & WHITE):
+ * - Light Primary : #18181B -> oklch(0.2103 0.0059 285.89) (Deep Charcoal Black)
+ * - Dark Primary  : #F4F4F5 -> oklch(0.9674 0.0013 286.38) (Crisp Off-White)
+ * - Semantic      : --success, --warning, --destructive, .row-revision-changed
  * ============================================================================
  */
 
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "@fontsource-variable/roboto";
+@import "@xyflow/react/dist/style.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -66,7 +66,7 @@
   --color-chart-4:                    var(--chart-4);
   --color-chart-5:                    var(--chart-5);
 
-  /* Antique Gold Tonal Scale (#FAF5EA -> #C7A961 -> Deep Bronze) */
+  /* Backward-Safe Monochrome Tonal Aliases */
   --color-gold-100:                   var(--gold-100);
   --color-gold-200:                   var(--gold-200);
   --color-gold-300:                   var(--gold-300);
@@ -89,128 +89,129 @@
 }
 
 /* ============================================================================
- * 1. LIGHT MODE PALETTE (Warm Ivory & Antique Gold #C7A961)
+ * 1. LIGHT MODE PALETTE (Crisp White & Deep Charcoal #18181B)
  * ============================================================================ */
 :root {
   color-scheme: light;
   --radius: 0.625rem;
 
-  /* Tonal Steps from #C7A961 */
-  --gold-100:                         oklch(0.9710 0.0155 86.42); /* #FAF5EA */
-  --gold-200:                         oklch(0.9208 0.0364 87.80); /* #EFE4CA */
-  --gold-300:                         oklch(0.8617 0.0601 87.98); /* #E2D0A5 */
-  --gold-400:                         oklch(0.8051 0.0814 88.32); /* #D5BD82 */
-  --gold-500:                         oklch(0.7459 0.0978 87.39); /* #C7A961 */
-  --gold-600:                         oklch(0.6911 0.1028 86.02); /* #B8974B */
-  --gold-700:                         oklch(0.5986 0.0960 85.08); /* #9A7B35 */
-  --gold-800:                         oklch(0.5068 0.0826 84.68); /* #7B6127 (AA 5.86:1 on white) */
-  --gold-900:                         oklch(0.4174 0.0712 85.20); /* #5E4918 (AAA 8.60:1 on white) */
-  --gold-text:                        oklch(0.5068 0.0826 84.68); /* Accessible gold ink on light surfaces */
+  /* Monochrome Neutral Tonal Scale */
+  --gold-100:                         oklch(0.975 0.002 286.38);
+  --gold-200:                         oklch(0.945 0.003 286.35);
+  --gold-300:                         oklch(0.895 0.005 286.30);
+  --gold-400:                         oklch(0.705 0.012 286.07);
+  --gold-500:                         oklch(0.450 0.010 285.95);
+  --gold-600:                         oklch(0.300 0.006 285.89); /* Button hover zinc-800 */
+  --gold-700:                         oklch(0.250 0.006 285.89);
+  --gold-800:                         oklch(0.210 0.006 285.89);
+  --gold-900:                         oklch(0.160 0.005 285.85);
+  --gold-text:                        oklch(0.2103 0.0059 285.89); /* #18181B accessible ink */
 
   /* Surfaces & Typography */
-  --background:                       oklch(0.992 0.004 86.42);
-  --foreground:                       oklch(0.205 0.016 84.30);
+  --background:                       oklch(0.992 0 0);
+  --foreground:                       oklch(0.141 0.005 285.82);
   --card:                             oklch(1 0 0);
-  --card-foreground:                  oklch(0.205 0.016 84.30);
+  --card-foreground:                  oklch(0.141 0.005 285.82);
   --popover:                          oklch(1 0 0);
-  --popover-foreground:               oklch(0.205 0.016 84.30);
+  --popover-foreground:               oklch(0.141 0.005 285.82);
 
-  /* Primary: Antique Gold #C7A961 with deep espresso ink (7.64:1 contrast) */
-  --primary:                          oklch(0.7459 0.0978 87.39);
-  --primary-foreground:               oklch(0.2204 0.0198 84.29);
+  /* Primary: Deep Charcoal Black #18181B with pure white ink */
+  --primary:                          oklch(0.2103 0.0059 285.89);
+  --primary-foreground:               oklch(0.985 0 0);
 
-  /* Secondary & Champagne Accents */
-  --secondary:                        oklch(0.9710 0.0155 86.42); /* #FAF5EA */
-  --secondary-foreground:             oklch(0.320 0.045 85.00);
-  --muted:                            oklch(0.955 0.012 86.50);
-  --muted-foreground:                 oklch(0.485 0.022 85.00);
-  --accent:                           oklch(0.9208 0.0364 87.80); /* #EFE4CA */
-  --accent-foreground:                oklch(0.2204 0.0198 84.29);
+  /* Secondary & Soft Neutral Accents */
+  --secondary:                        oklch(0.967 0.001 286.38);
+  --secondary-foreground:             oklch(0.2103 0.0059 285.89);
+  --muted:                            oklch(0.962 0.002 286.38);
+  --muted-foreground:                 oklch(0.520 0.014 285.94);
+  --accent:                           oklch(0.952 0.003 286.35);
+  --accent-foreground:                oklch(0.2103 0.0059 285.89);
 
   --destructive:                      oklch(0.577 0.245 27.325);
   --destructive-foreground:           oklch(0.985 0 0);
 
-  /* Warm-Neutral Borders & Focus Rings */
-  --border:                           oklch(0.905 0.018 87.00);
-  --input:                            oklch(0.895 0.020 87.00);
-  --ring:                             oklch(0.6911 0.1028 86.02);
+  /* Neutral Borders & Focus Rings */
+  --border:                           oklch(0.915 0.004 286.32);
+  --input:                            oklch(0.900 0.004 286.32);
+  --ring:                             oklch(0.450 0.012 285.94);
 
   /* Semantic Status Colors */
   --success:                          oklch(0.540 0.145 152.00);
   --success-foreground:               oklch(0.985 0 0);
   --warning:                          oklch(0.750 0.155 72.00);
-  --warning-foreground:               oklch(0.2204 0.0198 84.29);
+  --warning-foreground:               oklch(0.180 0.015 84.00);
 
-  /* Chart Series (Gold-to-Bronze + Maritime Slate Accent) */
-  --chart-1:                          oklch(0.7459 0.0978 87.39); /* #C7A961 */
-  --chart-2:                          oklch(0.8051 0.0814 88.32); /* #D5BD82 */
-  --chart-3:                          oklch(0.5986 0.0960 85.08); /* #9A7B35 */
-  --chart-4:                          oklch(0.8617 0.0601 87.98); /* #E2D0A5 */
-  --chart-5:                          oklch(0.5068 0.0826 84.68); /* #7B6127 */
+  /* Chart Series (Monochrome Zinc-Charcoal Scale) */
+  --chart-1:                          oklch(0.210 0.006 285.89);
+  --chart-2:                          oklch(0.400 0.010 285.94);
+  --chart-3:                          oklch(0.552 0.014 285.94);
+  --chart-4:                          oklch(0.705 0.014 286.07);
+  --chart-5:                          oklch(0.840 0.006 286.25);
 
-  /* Sidebar (Warm Alabaster with Antique Gold Active States) */
-  --sidebar:                          oklch(0.986 0.006 86.42);
-  --sidebar-foreground:               oklch(0.2204 0.0198 84.29);
-  --sidebar-primary:                  oklch(0.7459 0.0978 87.39);
-  --sidebar-primary-foreground:       oklch(0.2204 0.0198 84.29);
-  --sidebar-accent:                   oklch(0.9208 0.0364 87.80);
-  --sidebar-accent-foreground:        oklch(0.2204 0.0198 84.29);
-  --sidebar-border:                   oklch(0.905 0.018 87.00);
-  --sidebar-ring:                     oklch(0.6911 0.1028 86.02);
+  /* Sidebar (Crisp Alabaster with Neutral Active States) */
+  --sidebar:                          oklch(0.985 0 0);
+  --sidebar-foreground:               oklch(0.141 0.005 285.82);
+  --sidebar-primary:                  oklch(0.2103 0.0059 285.89);
+  --sidebar-primary-foreground:       oklch(0.985 0 0);
+  --sidebar-accent:                   oklch(0.945 0.003 286.35);
+  --sidebar-accent-foreground:        oklch(0.141 0.005 285.82);
+  --sidebar-border:                   oklch(0.915 0.004 286.32);
+  --sidebar-ring:                     oklch(0.450 0.012 285.94);
 }
 
 /* ============================================================================
- * 2. DARK MODE PALETTE (Warm Obsidian & Luminous Antique Gold)
+ * 2. DARK MODE PALETTE (Deep Zinc & Crisp Off-White #F4F4F5)
  * ============================================================================ */
 .dark {
   color-scheme: dark;
 
-  --gold-text:                        oklch(0.8051 0.0814 88.32); /* #D5BD82 luminous gold text on dark */
+  --gold-600:                         oklch(0.880 0.003 286.30); /* Light hover in dark mode */
+  --gold-text:                        oklch(0.9674 0.0013 286.38); /* #F4F4F5 crisp off-white ink */
 
-  --background:                       oklch(0.155 0.010 84.30);
-  --foreground:                       oklch(0.965 0.008 86.40);
-  --card:                             oklch(0.205 0.012 84.30);
-  --card-foreground:                  oklch(0.965 0.008 86.40);
-  --popover:                          oklch(0.205 0.012 84.30);
-  --popover-foreground:               oklch(0.965 0.008 86.40);
+  --background:                       oklch(0.141 0.005 285.82);
+  --foreground:                       oklch(0.985 0 0);
+  --card:                             oklch(0.205 0.006 285.89);
+  --card-foreground:                  oklch(0.985 0 0);
+  --popover:                          oklch(0.205 0.006 285.89);
+  --popover-foreground:               oklch(0.985 0 0);
 
-  /* Primary: Antique Gold #C7A961 pops cleanly on obsidian with dark ink */
-  --primary:                          oklch(0.7459 0.0978 87.39);
-  --primary-foreground:               oklch(0.1933 0.0165 84.34);
+  /* Primary: Crisp Off-White #F4F4F5 with deep zinc ink */
+  --primary:                          oklch(0.9674 0.0013 286.38);
+  --primary-foreground:               oklch(0.2103 0.0059 285.89);
 
-  --secondary:                        oklch(0.255 0.018 84.30);
-  --secondary-foreground:             oklch(0.9208 0.0364 87.80);
-  --muted:                            oklch(0.255 0.015 84.30);
-  --muted-foreground:                 oklch(0.740 0.022 86.00);
-  --accent:                           oklch(0.285 0.028 85.00);
-  --accent-foreground:                oklch(0.9208 0.0364 87.80);
+  --secondary:                        oklch(0.268 0.006 286.03);
+  --secondary-foreground:             oklch(0.985 0 0);
+  --muted:                            oklch(0.268 0.006 286.03);
+  --muted-foreground:                 oklch(0.710 0.012 286.07);
+  --accent:                           oklch(0.285 0.007 286.03);
+  --accent-foreground:                oklch(0.985 0 0);
 
   --destructive:                      oklch(0.680 0.190 25.00);
   --destructive-foreground:           oklch(0.985 0 0);
 
-  --border:                           oklch(0.8617 0.0601 87.98 / 14%);
-  --input:                            oklch(0.8617 0.0601 87.98 / 18%);
-  --ring:                             oklch(0.8051 0.0814 88.32);
+  --border:                           oklch(1 0 0 / 11%);
+  --input:                            oklch(1 0 0 / 16%);
+  --ring:                             oklch(0.710 0.012 286.07);
 
   --success:                          oklch(0.620 0.155 152.00);
   --success-foreground:               oklch(0.140 0.020 152.00);
   --warning:                          oklch(0.780 0.155 75.00);
-  --warning-foreground:               oklch(0.1933 0.0165 84.34);
+  --warning-foreground:               oklch(0.180 0.015 84.00);
 
-  --chart-1:                          oklch(0.8051 0.0814 88.32); /* #D5BD82 */
-  --chart-2:                          oklch(0.7459 0.0978 87.39); /* #C7A961 */
-  --chart-3:                          oklch(0.8617 0.0601 87.98); /* #E2D0A5 */
-  --chart-4:                          oklch(0.6911 0.1028 86.02); /* #B8974B */
-  --chart-5:                          oklch(0.9208 0.0364 87.80); /* #EFE4CA */
+  --chart-1:                          oklch(0.967 0.001 286.38);
+  --chart-2:                          oklch(0.800 0.006 286.20);
+  --chart-3:                          oklch(0.650 0.010 286.05);
+  --chart-4:                          oklch(0.500 0.010 285.95);
+  --chart-5:                          oklch(0.360 0.008 285.90);
 
-  --sidebar:                          oklch(0.180 0.011 84.30);
-  --sidebar-foreground:               oklch(0.965 0.008 86.40);
-  --sidebar-primary:                  oklch(0.7459 0.0978 87.39);
-  --sidebar-primary-foreground:       oklch(0.1933 0.0165 84.34);
-  --sidebar-accent:                   oklch(0.265 0.024 85.00);
-  --sidebar-accent-foreground:        oklch(0.9208 0.0364 87.80);
-  --sidebar-border:                   oklch(0.8617 0.0601 87.98 / 12%);
-  --sidebar-ring:                     oklch(0.8051 0.0814 88.32);
+  --sidebar:                          oklch(0.175 0.006 285.89);
+  --sidebar-foreground:               oklch(0.985 0 0);
+  --sidebar-primary:                  oklch(0.9674 0.0013 286.38);
+  --sidebar-primary-foreground:       oklch(0.2103 0.0059 285.89);
+  --sidebar-accent:                   oklch(0.268 0.006 286.03);
+  --sidebar-accent-foreground:        oklch(0.985 0 0);
+  --sidebar-border:                   oklch(1 0 0 / 10%);
+  --sidebar-ring:                     oklch(0.710 0.012 286.07);
 }
 
 /* ============================================================================
@@ -244,44 +245,50 @@
   select option,
   select optgroup {
     background-color: #ffffff;
-    color: #1f1a10;
+    color: #18181b;
   }
   .dark select option,
   .dark select optgroup,
   html.dark select option,
   html.dark select optgroup {
-    background-color: #211c14;
-    color: #faf5ea;
+    background-color: #18181b;
+    color: #f4f4f5;
   }
 }
 
 /* ============================================================================
- * 4. UTILITY CLASSES (Status, Gold Bento Hero & Scrollbar)
+ * 4. UTILITY CLASSES (Status, Monochrome Hero, Revision Diff & Scrollbar)
  * ============================================================================ */
 .text-success { color: var(--success); }
 .bg-success   { background-color: var(--success); }
 .text-warning { color: var(--warning); }
 .bg-warning   { background-color: var(--warning); }
 
-/** Hero Bento KPI Card Gradient — Antique Gold (#C7A961) to Champagne (#D5BD82 / #9A7B35) */
+/** Hero Bento KPI Card Gradient — Crisp Monochrome Charcoal */
 .gold-hero-gradient {
   background: linear-gradient(
     135deg,
-    oklch(0.7459 0.0978 87.39) 0%,
-    oklch(0.6911 0.1028 86.02) 55%,
-    oklch(0.8051 0.0814 88.32) 100%
+    oklch(0.2103 0.0059 285.89) 0%,
+    oklch(0.2739 0.0055 286.03) 55%,
+    oklch(0.3400 0.0070 286.00) 100%
   );
-  color: oklch(0.1933 0.0165 84.34);
+  color: oklch(0.985 0 0);
 }
 
 .dark .gold-hero-gradient {
   background: linear-gradient(
     135deg,
-    oklch(0.6911 0.1028 86.02) 0%,
-    oklch(0.7459 0.0978 87.39) 55%,
-    oklch(0.8051 0.0814 88.32) 100%
+    oklch(0.2680 0.0060 286.03) 0%,
+    oklch(0.2103 0.0059 285.89) 60%,
+    oklch(0.1750 0.0060 285.89) 100%
   );
-  color: oklch(0.1933 0.0165 84.34);
+  color: oklch(0.985 0 0);
+  border: 1px solid oklch(1 0 0 / 12%);
+}
+
+/** Web-only yellow revision highlight for billing rows added/changed since last issued revision */
+.row-revision-changed {
+  @apply bg-amber-50/90 dark:bg-amber-950/30 border-l-4 border-l-amber-400;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -387,7 +394,59 @@
 }
 
 /* ============================================================================
- * 5. PRINT STYLES (Invoices & Operational Documents)
+ * 4C. REACT FLOW INFINITE CANVAS (MONOCHROME LIGHT & DARK THEME)
+ * ============================================================================ */
+.ast-flow-canvas .react-flow__background {
+  background-color: var(--background);
+}
+
+.ast-flow-canvas .react-flow__edge-path {
+  stroke: var(--muted-foreground);
+  stroke-width: 1.75;
+}
+
+.ast-flow-canvas .react-flow__edge.selected .react-flow__edge-path,
+.ast-flow-canvas .react-flow__edge:hover .react-flow__edge-path {
+  stroke: var(--foreground);
+  stroke-width: 2.25;
+}
+
+.ast-flow-canvas .react-flow__controls {
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  box-shadow: 0 4px 14px -4px rgb(0 0 0 / 0.12);
+  overflow: hidden;
+}
+
+.ast-flow-canvas .react-flow__controls-button {
+  background-color: var(--card);
+  color: var(--foreground);
+  border-bottom-color: var(--border);
+}
+
+.ast-flow-canvas .react-flow__controls-button:hover {
+  background-color: var(--accent);
+}
+
+.ast-flow-canvas .react-flow__controls-button svg {
+  fill: currentColor;
+}
+
+.ast-flow-canvas .react-flow__minimap {
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  overflow: hidden;
+  box-shadow: 0 4px 14px -4px rgb(0 0 0 / 0.12);
+}
+
+.ast-flow-canvas .react-flow__attribution {
+  display: none;
+}
+
+/* ============================================================================
+ * 5. PRINT STYLES (Invoices & AstDocumentPreviewModal)
  * ============================================================================ */
 @media print {
   html,
@@ -397,6 +456,7 @@
     background: #ffffff !important;
     color: #000000 !important;
   }
+  .no-print,
   [data-sonner-toaster],
   [data-sonner-toast],
   section[aria-label*="Notifications"],
@@ -406,5 +466,33 @@
     display: none !important;
     visibility: hidden !important;
     opacity: 0 !important;
+  }
+  body.printing-ast-document > #root {
+    display: none !important;
+  }
+  body.printing-ast-document [data-slot="dialog-overlay"],
+  body.printing-ast-document [data-slot="dialog-close"] {
+    display: none !important;
+  }
+  body.printing-ast-document [data-slot="dialog-content"].ast-preview-dialog {
+    position: static !important;
+    transform: none !important;
+    max-width: none !important;
+    max-height: none !important;
+    width: 100% !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+  .ast-print-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #111111 !important;
   }
 }

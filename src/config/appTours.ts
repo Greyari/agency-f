@@ -2,8 +2,8 @@
  * ============================================================================
  * @file appTours.ts
  * @description Konfigurasi deklaratif seluruh skenario Guided Tour (`driver.js`)
- *              untuk aplikasi PT. AST Port Agency beserta selector target (`data-tour`),
- *              rute halaman, filter peran, dan syarat kapabilitas.
+ *              untuk aplikasi PT. AST Port Agency Phase 5 (Option B) beserta
+ *              selector target (`data-tour`), rute halaman, dan kapabilitas.
  * ============================================================================
  */
 
@@ -43,18 +43,18 @@ export const APP_TOURS: TourConfig[] = [
   {
     id: 'tour-welcome',
     title: {
-      en: 'Welcome Tour — Navigation & Theme',
-      id: 'Tur Pengenalan — Navigasi & Tema',
+      en: 'Welcome Tour — Navigation & Monochrome UI',
+      id: 'Tur Pengenalan — Navigasi & Tampilan Monokrom',
     },
     roles: ['Admin', 'Ops', 'Finance', 'PR'],
     steps: [
       {
         id: 'welcome-sidebar',
         targetSelector: '[data-tour="layout-sidebar"]',
-        title: { en: 'Structured Navigation Sidebar', id: 'Sidebar Navigasi Terstruktur' },
+        title: { en: 'Vessel-Centered Navigation', id: 'Navigasi Berpusat pada Kapal' },
         description: {
-          en: 'Modules are grouped by Overview, Operations, Billing & Finance, Reference Data, and Administration — filtered automatically by your role.',
-          id: 'Menu dikelompokkan dalam Ringkasan, Operasional, Penagihan & Keuangan, Data Referensi, dan Administrasi sesuai hak akses Anda.',
+          en: 'Modules are organized cleanly into Overview, Operations (Vessel Calls), Fleet & Companies, Billing & Tariffs, and Administration.',
+          id: 'Menu dikelompokkan dalam Ringkasan, Operasional (Kunjungan Kapal), Armada & Perusahaan, Penagihan & Tarif, serta Administrasi.',
         },
         side: 'right',
       },
@@ -63,8 +63,8 @@ export const APP_TOURS: TourConfig[] = [
         targetSelector: '[data-tour="guide-search"]',
         title: { en: 'Searchable Module Catalog', id: 'Pencarian Katalog Modul' },
         description: {
-          en: 'Filter any Agency screen, maritime pricing guide, or billing workflow instantly from this search bar.',
-          id: 'Cari halaman Agency, panduan tarif maritim, atau alur penagihan secara instan dari kolom pencarian ini.',
+          en: 'Search any Vessel Call, Live Billing Sheet, Crew Roster, Installment, or Tariff Menu guide right here.',
+          id: 'Cari panduan Kunjungan Kapal, Live Billing Sheet, Daftar Kru, Cicilan, atau Daftar Tarif langsung di sini.',
         },
         side: 'bottom',
         path: '/guide',
@@ -83,10 +83,10 @@ export const APP_TOURS: TourConfig[] = [
       {
         id: 'welcome-header-guide',
         targetSelector: '[data-tour="layout-guide"]',
-        title: { en: 'Always-Available Help Shortcut', id: 'Pintasan Bantuan di Header' },
+        title: { en: 'Always-Available Guide Shortcut', id: 'Pintasan Panduan di Header' },
         description: {
-          en: 'Click this Guide button from any page whenever you want to practice in the simulator or revisit a flowchart.',
-          id: 'Klik tombol Panduan ini dari halaman mana saja untuk membuka simulator latihan atau diagram alur.',
+          en: 'Return to the simulator or business flowcharts from any page using this Guide button.',
+          id: 'Kembali ke simulator atau diagram alur bisnis dari halaman mana pun lewat tombol Panduan ini.',
         },
         side: 'bottom',
       },
@@ -95,7 +95,7 @@ export const APP_TOURS: TourConfig[] = [
         targetSelector: '[data-tour="layout-language"]',
         title: { en: 'Bilingual Switcher (EN / ID)', id: 'Sakelar Bahasa (EN / ID)' },
         description: {
-          en: 'Toggle seamlessly between English and Bahasa Indonesia across menus, tables, simulator, and flowcharts.',
+          en: 'Switch seamlessly between English and Bahasa Indonesia across menus, tables, simulator, and flowcharts.',
           id: 'Beralih antara Bahasa Inggris dan Indonesia secara instan di seluruh menu, tabel, simulator, dan flowchart.',
         },
         side: 'bottom',
@@ -105,8 +105,8 @@ export const APP_TOURS: TourConfig[] = [
         targetSelector: '[data-tour="layout-theme"]',
         title: { en: 'Light & Dark Mode Toggle', id: 'Tombol Mode Terang & Gelap' },
         description: {
-          en: 'Switch between warm ivory Light Mode and obsidian Dark Mode with the #C7A961 antique gold palette.',
-          id: 'Ubah antara mode Terang ivory hangat dan mode Gelap obsidian dengan palet emas #C7A961.',
+          en: 'Toggle between crisp monochrome Light Mode and deep zinc Dark Mode.',
+          id: 'Ubah antara mode Terang monokrom bersih dan mode Gelap zinc.',
         },
         side: 'bottom',
       },
@@ -125,40 +125,51 @@ export const APP_TOURS: TourConfig[] = [
   {
     id: 'tour-ops-flow',
     title: {
-      en: 'Ops Tour — Job Orders & Tug/Barge Calls',
-      id: 'Tur Ops — Job Order & Panggilan Tug/Barge',
+      en: 'Ops Tour — Vessel Calls, Crew Roster & Live Billing Sheet',
+      id: 'Tur Ops — Kunjungan Kapal, Daftar Kru & Live Billing Sheet',
     },
     roles: ['Admin', 'Ops', 'PR'],
     steps: [
       {
         id: 'ops-guide-card',
         targetSelector: '[data-tour="guide-card-job-orders"]',
-        title: { en: 'Job Orders Module Overview', id: 'Ringkasan Modul Job Order' },
+        title: { en: 'Vessel Calls & Live Billing Overview', id: 'Ringkasan Kunjungan & Billing Sheet' },
         description: {
-          en: 'This card summarizes the Job Orders workspace and holds expandable guides for Tug+Barge calls and Job Sheet pricing.',
-          id: 'Kartu ini merangkum ruang kerja Job Order beserta panduan panggilan Tug+Barge dan pengisian Job Sheet.',
+          en: 'Learn how 1-Vessel / 2-Vessel Tug+Barge calls, Crew Roster batch lines, yellow revision highlights, and 1-click sync work together.',
+          id: 'Pelajari cara panggilan 1 Kapal / 2 Kapal Tug+Barge, baris kru massal, sorotan kuning revisi, dan sinkron 1-klik bekerja.',
         },
         side: 'top',
         path: '/guide',
       },
       {
-        id: 'ops-board-page',
+        id: 'ops-vessels-page',
         targetSelector: '[data-tour="layout-sidebar"]',
-        title: { en: 'Job Orders Board', id: 'Daftar Job Order' },
+        title: { en: 'Vessels & Default Company Link', id: 'Kapal & Perusahaan Default' },
         description: {
-          en: 'Filter vessel calls by Enquiry, Ongoing, Departed, or Lost and click any row to open the tabbed Job Order workspace.',
-          id: 'Saring panggilan kapal menurut status Enquiry, Ongoing, Departed, atau Lost lalu klik baris untuk membuka ruang kerja detail.',
+          en: 'Link each Vessel to its default Bill To company and click any Vessel to view full Visit & Invoice History.',
+          id: 'Hubungkan tiap Kapal ke perusahaan Bill To default dan klik Kapal untuk melihat Riwayat Kunjungan & Invoice.',
         },
         side: 'right',
+        path: '/reference/vessels',
+      },
+      {
+        id: 'ops-board-page',
+        targetSelector: '[data-tour="layout-guide"]',
+        title: { en: 'Vessel Calls Board', id: 'Daftar Kunjungan Kapal' },
+        description: {
+          en: 'Filter across Enquiry, Appointed, Ongoing, Departed, and Lost calls, then open any call for the 1-Screen Live Billing Sheet.',
+          id: 'Saring panggilan Enquiry, Appointed, Ongoing, Departed, dan Lost, lalu buka untuk mengelola Live Billing Sheet 1-Layar.',
+        },
+        side: 'bottom',
         path: '/job-orders',
       },
       {
         id: 'ops-new-form',
-        targetSelector: '[data-tour="layout-guide"]',
-        title: { en: 'Dedicated Job Order Form Page', id: 'Halaman Form Job Order Penuh' },
+        targetSelector: '[data-tour="layout-theme"]',
+        title: { en: '1-Vessel vs 2-Vessel (Tug + Barge) Form', id: 'Form 1 Kapal vs 2 Kapal (Tug + Barge)' },
         description: {
-          en: 'Creating or editing a Job Order now opens a clean 5-section page with Tug+Barge selection, Call Type, and auto-composed Subject.',
-          id: 'Membuat atau mengubah Job Order kini membuka halaman 5 bagian yang luas lengkap dengan Tug+Barge, Call Type, dan Subject otomatis.',
+          en: 'Switch cleanly between 1 Vessel and 2 Vessels (Tug + Barge) with combined GR (Gross Ton) and auto-filled Bill To company.',
+          id: 'Pilih antara 1 Kapal dan 2 Kapal (Tug + Barge) dengan total GR (Gross Ton) dan pengisian Bill To otomatis.',
         },
         side: 'bottom',
         path: '/job-orders/new',
@@ -169,18 +180,18 @@ export const APP_TOURS: TourConfig[] = [
   {
     id: 'tour-finance-flow',
     title: {
-      en: 'Finance Tour — Proforma, Final Invoices & Quotation',
-      id: 'Tur Finance — Proforma, Invoice Final & Kuotasi',
+      en: 'Finance Tour — Invoices, Installments & 3-Section Tariff Menu',
+      id: 'Tur Finance — Invoice, Cicilan & Daftar Tarif 3 Bagian',
     },
     roles: ['Admin', 'Finance'],
     steps: [
       {
         id: 'fin-guide-card',
         targetSelector: '[data-tour="guide-card-invoices"]',
-        title: { en: 'Invoices & Proforma Guide', id: 'Panduan Invoice & Proforma' },
+        title: { en: 'Invoices & Installment Payments', id: 'Invoice & Pembayaran Bertahap' },
         description: {
-          en: 'Start here to review how Proforma estimates link cleanly to Final invoices via Advance Deduction.',
-          id: 'Mulai dari sini untuk memahami keterkaitan estimasi Proforma ke Invoice Final melalui potongan uang muka.',
+          en: 'Review how Proforma estimates, Final invoices, and multi-installment partial payments (50%/50% DP or 3+ parts) stay tracked.',
+          id: 'Pahami cara Proforma, Invoice Final, dan pembayaran bertahap (DP 50%/50% atau 3+ termin) tercatat rapi.',
         },
         side: 'top',
         path: '/guide',
@@ -190,31 +201,19 @@ export const APP_TOURS: TourConfig[] = [
         targetSelector: '[data-tour="layout-sidebar"]',
         title: { en: 'Invoices & Proforma Register', id: 'Daftar Invoice & Proforma' },
         description: {
-          en: 'Filter across Draft, Sent, Paid, and Void invoices, inspect revisions, and download AST PDF documents.',
-          id: 'Saring invoice Draf, Terkirim, Lunas, dan Batal, lihat riwayat revisi, serta unduh PDF format AST.',
+          en: 'Inspect Draft, Sent, Paid, and Void invoices, open Installment Payments Ledger, and download AST PDFs.',
+          id: 'Periksa invoice Draf, Terkirim, Lunas, dan Batal, buka Buku Besar Cicilan, serta unduh PDF AST.',
         },
         side: 'right',
         path: '/invoices',
       },
       {
-        id: 'fin-invoice-builder',
-        targetSelector: '[data-tour="layout-guide"]',
-        title: { en: 'Full-Page Invoice Builder', id: 'Pembuat Invoice Halaman Penuh' },
-        description: {
-          en: 'Build Proforma or Final invoices with billable job sheet items, discounts, Less Advance/Proforma deduction, and live GRAND TOTAL summary.',
-          id: 'Susun Proforma atau Invoice Final lengkap dengan item job sheet, diskon, potongan uang muka, dan ringkasan GRAND TOTAL langsung.',
-        },
-        side: 'bottom',
-        path: '/invoices/new',
-        requiredCapability: 'invoices.manage',
-      },
-      {
-        id: 'fin-catalog-quotation',
+        id: 'fin-tariff-menu',
         targetSelector: '[data-tour="layout-theme"]',
-        title: { en: 'Service Catalog & Quotation PDF', id: 'Katalog Layanan & PDF Kuotasi' },
+        title: { en: '3-Section Quotation Tariff Menu', id: 'Daftar Tarif 3 Bagian Kuotasi' },
         description: {
-          en: 'Manage the 7 pricing types, dated client rates, and download the official PT. AST General Quotation PDF.',
-          id: 'Kelola 7 tipe tarif, harga bertanggal klien, serta unduh PDF General Quotation resmi PT. AST.',
+          en: 'Browse tariffs organized into Sections I, II, and III with GR (Gross Ton) formulas and download the General Quotation PDF.',
+          id: 'Kelola tarif dalam Bagian I, II, dan III dengan rumus GR (Gross Ton) serta unduh PDF General Quotation.',
         },
         side: 'bottom',
         path: '/reference/service-items',
@@ -234,8 +233,8 @@ export const APP_TOURS: TourConfig[] = [
         targetSelector: '[data-tour="layout-sidebar"]',
         title: { en: 'Company Profile & Bank Accounts', id: 'Profil Perusahaan & Rekening Bank' },
         description: {
-          en: 'Keep PT. AST letterhead fields (tagline, phone, fax, website) and OCBC NISP USD/IDR accounts up to date.',
-          id: 'Perbarui kop surat PT. AST (tagline, telepon, fax, website) serta rekening bank OCBC NISP USD/IDR.',
+          en: 'Keep PT. AST letterhead fields and OCBC NISP USD/IDR bank accounts up to date.',
+          id: 'Perbarui kop surat PT. AST serta rekening bank OCBC NISP USD/IDR.',
         },
         side: 'right',
         path: '/settings/billing',
@@ -258,8 +257,8 @@ export const APP_TOURS: TourConfig[] = [
         targetSelector: '[data-tour="layout-language"]',
         title: { en: 'Dynamic Roles & Capabilities Matrix', id: 'Matriks Peran & Kapabilitas Dinamis' },
         description: {
-          en: 'Grant or revoke granular capabilities per role — changes take effect immediately on menu visibility and API guards.',
-          id: 'Atur hak akses tiap peran secara granular — perubahan langsung berlaku pada menu dan proteksi API.',
+          en: 'Grant or revoke granular capabilities per role — changes take effect immediately.',
+          id: 'Atur hak akses tiap peran secara granular — perubahan langsung berlaku.',
         },
         side: 'bottom',
         path: '/admin/roles',
@@ -270,8 +269,8 @@ export const APP_TOURS: TourConfig[] = [
         targetSelector: '[data-tour="layout-theme"]',
         title: { en: 'Audit Trail & Retention', id: 'Jejak Audit & Retensi' },
         description: {
-          en: 'Inspect every authentication, data mutation, and admin action with before/after diffs and CSV/PDF export.',
-          id: 'Periksa setiap aktivitas login, perubahan data, dan aksi admin lengkap dengan perbandingan perubahan dan ekspor CSV/PDF.',
+          en: 'Inspect every authentication, data mutation, and admin action with before/after diffs.',
+          id: 'Periksa setiap aktivitas login, perubahan data, dan aksi admin lengkap dengan perbandingan perubahan.',
         },
         side: 'bottom',
         path: '/admin/audit',

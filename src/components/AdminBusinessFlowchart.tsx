@@ -1,22 +1,21 @@
 /**
  * ============================================================================
  * @file AdminBusinessFlowchart.tsx
- * @description Komponen Flowchart Proses Bisnis PT. AST Port Agency berbasis
- *              Mermaid SVG yang mengikuti bahasa navbar (`EN` / `ID`) serta
- *              tema aktif (`Light` / `Dark`), lengkap dengan Zoom 40%–250%,
- *              Mode Layar Penuh (Fullscreen), dan Unduh SVG.
+ * @description Komponen Flowchart Proses Bisnis PT. AST Port Agency (Phase 5
+ *              Option B) berbasis Mermaid SVG yang mengikuti bahasa navbar
+ *              (`EN` / `ID`) serta tema monokrom (`Light` / `Dark`), lengkap
+ *              dengan Zoom 40%–250%, Layar Penuh, dan Unduh SVG.
  *
  * ALUR KERJA (MERMAID RENDERING & SCALING FLOW):
  * 1. Mendefinisikan 4 diagram alur bisnis utama Agency (`DIAGRAMS`):
- *    - Alur End-to-End Agency (Enquiry -> Job Sheet -> Proforma -> Final -> Revenue)
- *    - Mesin Tarif Maritim Tug+Barge (`GtBlockRate`, `FixedPlusGtMin`, `TieredGtFlat`,
- *      `TieredGtHourly`, Kurs FX, `separate_line` Handling Fee)
- *    - Penagihan Proforma vs Invoice Final & Potongan Uang Muka
- *    - Matriks Kapabilitas Peran (Admin, Ops, Finance, PR)
- * 2. Memanggil `mermaid.render()` secara lokal (tanpa CDN) dengan `useMaxWidth: false`
- *    agar dimensi `viewBox` asli terbaca utuh tanpa terpotong.
- * 3. Mengontrol ukuran tampil (`scaledWidth`, `scaledHeight`) berdasarkan `zoom`
- *    (40%–250%) baik di kanvas biasa maupun dialog Layar Penuh.
+ *    - Alur End-to-End Option B (Kapal & Perusahaan -> Appointed -> Live Billing
+ *      Sheet -> Sync Revisi -> Pembayaran Bertahap)
+ *    - Mesin Tarif Maritim GR (Gross Ton) & Konversi Kurs Asing
+ *    - Proforma vs Invoice Final & Pembayaran Bertahap Fleksibel
+ *    - Matriks Kapabilitas Peran (PR, Ops, Finance, Admin)
+ * 2. Memanggil `mermaid.render()` secara lokal dengan `useMaxWidth: false` dan
+ *    mengurai atribut root `<svg>` langsung tanpa parser XML ketat agar `<br>`
+ *    HTML milik Mermaid v11 tidak terpotong.
  * ============================================================================
  */
 
@@ -66,8 +65,8 @@ const DIAGRAMS: DiagramDefinition[] = [
   {
     id: 'end-to-end',
     title: {
-      en: '1. End-to-End PT. AST Agency Workflow (Call to Cash)',
-      id: '1. Alur Kerja Menyeluruh PT. AST Agency (Enquiry hingga Lunas)',
+      en: '1. End-to-End Option B Workflow (Vessel -> Live Billing Sheet -> Installments)',
+      id: '1. Alur Kerja Option B (Kapal -> Live Billing Sheet -> Pembayaran Bertahap)',
     },
     tabLabel: {
       en: '1. End-to-End Flow',
@@ -75,37 +74,31 @@ const DIAGRAMS: DiagramDefinition[] = [
     },
     icon: Network,
     summary: {
-      en: 'Complete vessel attendance lifecycle from Client & Vessel setup, Tug+Barge Job Order creation, Job Sheet pricing, Proforma deposit, Final Invoice, to Revenue reporting.',
-      id: 'Siklus lengkap keagenan kapal mulai dari Master Klien & Kapal, Job Order Tug+Barge, pengisian Job Sheet, Proforma, Invoice Final, hingga Laporan Pendapatan.',
+      en: 'Vessel-centered workflow: selecting a Vessel auto-fills Companies (Bill To), advances Enquiry -> Appointed -> Ongoing -> Departed, manages Crew Roster & 1-Screen Live Billing Sheet, and records multi-installment payments.',
+      id: 'Alur berpusat pada Kapal: memilih Kapal otomatis mengisi Perusahaan (Bill To), alur Enquiry -> Appointed -> Ongoing -> Departed, Daftar Kru & Live Billing Sheet 1-Layar, hingga pembayaran bertahap.',
     },
     mermaidCode: {
       en: `flowchart LR
-    A["1. Vessels & Clients Setup"] --> B["2. New Job Order<br/>Primary Vessel + Towed Barge<br/>Call Type + Auto Subject"]
-    B --> C["3. Status Lifecycle<br/>Enquiry -> Ongoing -> Departed"]
-    C --> D["4. Job Sheet Items<br/>Maritime Tariffs, Crew, FX Costs"]
-    D --> E{"5. Billing Path"}
-    E -->|"Upfront Deposit"| F["PROFORMA INVOICE<br/>No AST.INV No. / No Revenue Lock"]
-    E -->|"After Service / Departure"| G["FINAL INVOICE<br/>Pre-Departure / Additional"]
-    F -->|"Link Less: Proforma"| G
-    G --> H["6. Issue AST.INV PDF<br/>4-Col Lines + Amount in Words"]
-    H --> I["7. Mark Paid & Revenue Report"]`,
+    A["1. Vessels & Companies<br/>Vessel default_client_id"] --> B["2. New Vessel Call<br/>1 Vessel or 2 Vessels Tug+Barge<br/>Auto-fills To & Attn"]
+    B --> C["3. Call Lifecycle<br/>Enquiry -> Appointed -> Ongoing -> Departed"]
+    C --> D["4. Call Crew Roster<br/>Batch-generate crew lines"]
+    D --> E["5. 1-Screen Live Billing Sheet<br/>Reorder rows + Yellow Diff + Sync Rev"]
+    E --> F["6. Proforma / Final PDF<br/>GR (Gross Ton) & Advance Cut"]
+    F --> G["7. Flexible Installments<br/>50/50 DP or 3+ Payments -> Auto Paid"]`,
       id: `flowchart LR
-    A["1. Master Kapal & Klien"] --> B["2. Job Order Baru<br/>Kapal Utama + Barge<br/>Call Type + Subject Otomatis"]
-    B --> C["3. Siklus Status<br/>Enquiry -> Ongoing -> Departed"]
-    C --> D["4. Item Job Sheet<br/>Tarif Maritim, Kru, Biaya Kurs Asing"]
-    D --> E{"5. Jalur Penagihan"}
-    E -->|"Uang Muka / Deposit"| F["PROFORMA INVOICE<br/>Tanpa No. AST.INV / Tanpa Kunci Laba"]
-    E -->|"Tagihan Akhir"| G["INVOICE FINAL<br/>Pre-Departure / Additional"]
-    F -->|"Potong via Less: Proforma"| G
-    G --> H["6. Terbitkan PDF AST.INV<br/>Tabel 4 Kolom + Terbilang"]
-    H --> I["7. Tandai Lunas & Laporan Laba"]`,
+    A["1. Kapal & Perusahaan<br/>default_client_id pada Kapal"] --> B["2. Panggilan Kapal Baru<br/>1 Kapal atau 2 Kapal Tug+Barge<br/>Auto-isi To & Attn"]
+    B --> C["3. Siklus Status<br/>Enquiry -> Appointed -> Ongoing -> Departed"]
+    C --> D["4. Daftar Kru Panggilan<br/>Buat baris tagihan kru massal"]
+    D --> E["5. Live Billing Sheet 1-Layar<br/>Urutkan + Sorotan Kuning + Sinkron"]
+    E --> F["6. PDF Proforma / Final<br/>GR (Gross Ton) & Potong Uang Muka"]
+    F --> G["7. Cicilan Fleksibel<br/>DP 50/50 atau 3+ Termin -> Lunas Otomatis"]`,
     },
   },
   {
     id: 'maritime-pricing',
     title: {
-      en: '2. Tug + Barge Maritime Pricing & Foreign Currency FX Engine',
-      id: '2. Mesin Tarif Maritim Tug + Barge & Konversi Kurs Asing',
+      en: '2. Maritime GR (Gross Ton) Tariff & Foreign Currency FX Engine',
+      id: '2. Mesin Tarif Maritim GR (Gross Ton) & Konversi Kurs Asing',
     },
     tabLabel: {
       en: '2. Maritime Pricing',
@@ -113,98 +106,92 @@ const DIAGRAMS: DiagramDefinition[] = [
     },
     icon: Calculator,
     summary: {
-      en: 'How the 4 maritime formula engines combine Primary Tug + Barge GRT, dock day exclusions, BP Batam 8-tier Escort Tug brackets, FX conversion, discounts, and separate handling lines.',
-      id: 'Cara 4 rumus tarif maritim menggabungkan GRT Tug + Barge, pengecualian hari dok, tabel 8-tier Escort Tug BP Batam, kurs asing, diskon, dan baris handling fee terpisah.',
+      en: 'How the 3-Section Quotation Tariff Menu (I, II, III) and 4 maritime formula engines combine Tug + Barge GR (Gross Ton), dock exclusions, FX rates, discounts, and separate handling lines.',
+      id: 'Cara Daftar Tarif 3 Bagian (I, II, III) dan 4 rumus maritim menggabungkan GR (Gross Ton) Tug + Barge, pengecualian dok, kurs asing, diskon, dan baris handling fee terpisah.',
     },
     mermaidCode: {
       en: `flowchart TD
-    V["Job Order Vessels<br/>Primary Tug GRT + Secondary Barge GRT + Trade Type"] --> Engine{"ServicePricingType"}
+    V["Vessel Call Specs<br/>Primary GR (Gross Ton) + Towed Barge GR + Trade Type"] --> Engine{"ServicePricingType"}
     Engine -->|"gt_block_rate"| P1["Portdues (10d - dock_days_excluded)<br/>Lightdues (30d block per vessel)"]
-    Engine -->|"fixed_plus_gt_min"| P2["Pilotage: Fixed + Var x (Tug+Barge GRT)<br/>Enforces Minimum Floor per Trip"]
-    Engine -->|"tiered_gt_flat"| P3["VTS Fee: 3 GRT Tier Bands"]
+    Engine -->|"fixed_plus_gt_min"| P2["Pilotage: Fixed + Var x (Tug+Barge GR)<br/>Enforces Minimum Floor per Trip"]
+    Engine -->|"tiered_gt_flat"| P3["VTS Fee: 3 GR (Gross Ton) Bands"]
     Engine -->|"tiered_gt_hourly"| P4["BP Batam Escort Tug (8 Tiers)<br/>Foreign / Domestic x max(hours, 2.17/way)"]
     Engine -->|"cost_plus_percent / ad_hoc"| FX["FX Input: cost_original x exchange_rate -> cost"]
-    P1 --> Disc["Apply Client / Item discount_pct<br/>Generate formula_text"]
+    P1 --> Disc["Apply Client / Item discount_pct<br/>Generate GR (Gross Ton) formula_text"]
     P2 --> Disc
     P3 --> Disc
     P4 --> Disc
     FX --> Mode{"handling_fee_mode"}
-    Mode -->|"inline"| Inline["Single Job Sheet Amount<br/>Cost + Handling %"]
-    Mode -->|"separate_line"| Split["Draft Emits Child Lines:<br/>1) Cost Item<br/>2) X% agent handling charges"]`,
+    Mode -->|"inline"| Inline["Single Live Sheet Row<br/>Cost + Handling %"]
+    Mode -->|"separate_line"| Split["Sync Emits Child Lines:<br/>1) Cost Item<br/>2) X% agent handling charges"]`,
       id: `flowchart TD
-    V["Kapal Job Order<br/>GRT Tug Utama + GRT Tongkang + Trade Type"] --> Engine{"ServicePricingType"}
+    V["Spesifikasi Kapal<br/>GR (Gross Ton) Utama + GR Tongkang + Trade Type"] --> Engine{"ServicePricingType"}
     Engine -->|"gt_block_rate"| P1["Portdues (10hr - dock_days_excluded)<br/>Lightdues (Blok 30hr per kapal)"]
-    Engine -->|"fixed_plus_gt_min"| P2["Pilotage: Tetap + Var x (GRT Tug+Barge)<br/>Mengikuti Batas Minimum per Trip"]
-    Engine -->|"tiered_gt_flat"| P3["Biaya VTS: 3 Lapisan Batas GRT"]
+    Engine -->|"fixed_plus_gt_min"| P2["Pilotage: Tetap + Var x (GR Tug+Barge)<br/>Mengikuti Batas Minimum per Trip"]
+    Engine -->|"tiered_gt_flat"| P3["Biaya VTS: 3 Lapisan Batas GR (Gross Ton)"]
     Engine -->|"tiered_gt_hourly"| P4["Escort Tug BP Batam (8 Tier)<br/>Foreign / Domestic x max(jam, 2.17/way)"]
     Engine -->|"cost_plus_percent / ad_hoc"| FX["Input Kurs: cost_original x exchange_rate -> cost"]
-    P1 --> Disc["Terapkan discount_pct Klien/Item<br/>Buat formula_text Otomatis"]
+    P1 --> Disc["Terapkan discount_pct Klien/Item<br/>Buat formula_text GR (Gross Ton)"]
     P2 --> Disc
     P3 --> Disc
     P4 --> Disc
     FX --> Mode{"handling_fee_mode"}
-    Mode -->|"inline"| Inline["Satu Baris Job Sheet<br/>Biaya + Handling %"]
-    Mode -->|"separate_line"| Split["Draf Memecah 2 Baris:<br/>1) Baris Biaya Utama<br/>2) X% agent handling charges"]`,
+    Mode -->|"inline"| Inline["Satu Baris Live Sheet<br/>Biaya + Handling %"]
+    Mode -->|"separate_line"| Split["Sinkron Memecah 2 Baris:<br/>1) Baris Biaya Utama<br/>2) X% agent handling charges"]`,
     },
   },
   {
     id: 'proforma-billing',
     title: {
-      en: '3. Proforma vs Final Invoice Lifecycle & Advance Deduction',
-      id: '3. Siklus Proforma vs Invoice Final & Pemotongan Uang Muka',
+      en: '3. Live Billing Sync, Proforma & Flexible Installment Payments',
+      id: '3. Sinkronisasi Live Billing, Proforma & Pembayaran Bertahap Fleksibel',
     },
     tabLabel: {
-      en: '3. Proforma & Billing',
-      id: '3. Proforma & Penagihan',
+      en: '3. Billing & Installments',
+      id: '3. Penagihan & Cicilan',
     },
     icon: ReceiptText,
     summary: {
-      en: 'Proforma invoices stay isolated from AST.INV counters, item overbilling locks, and revenue reports; Final invoices subtract prior Proforma advances cleanly.',
-      id: 'Proforma terpisah dari nomor urut AST.INV, penguncian item, dan laporan pendapatan; Invoice Final memotong uang muka Proforma secara otomatis.',
+      en: '1-click Sync & Save Revision builds drafts in exact sort_order, flags changed rows in yellow on web, keeps Proforma outside AST.INV counters, and tracks partial installments to auto-Paid.',
+      id: 'Sinkron & Simpan Revisi 1-klik menyusun draf sesuai sort_order, menandai perubahan kuning di web, memisahkan Proforma dari nomor AST.INV, dan melacak cicilan hingga Lunas otomatis.',
     },
     mermaidCode: {
       en: `sequenceDiagram
     autonumber
     participant Ops as Ops / Finance
-    participant Inv as Invoice Engine
+    participant Sheet as Live Billing Sheet
+    participant Inv as Invoice & Payments
     participant Cnt as AST.INV Counter
-    participant Rep as Revenue & Executive Reports
 
-    Ops->>Inv: Create Draft (type = proforma)
-    Ops->>Inv: Issue Proforma
-    Note over Inv,Cnt: Skips AST.INV sequence (invoice_number = null)
-    Note over Inv,Rep: Excluded from Overbilling Lock & Revenue Totals
-    Inv-->>Ops: PDF Header: PROFORMA INVOICE
-
-    Ops->>Inv: Create Final Draft (pre_departure / additional)
-    Ops->>Inv: Select less_proforma_id / advance_deduction
-    Inv->>Inv: Compute GRAND TOTAL = Subtotal - Advance
+    Ops->>Sheet: Reorder items & check billing-diff
+    Sheet-->>Ops: Yellow highlight on added/changed rows (web only)
+    Ops->>Inv: POST sync-billing-sheet (Proforma)
+    Ops->>Inv: Issue Proforma (skips AST.INV counter)
+    Ops->>Inv: POST sync-billing-sheet (Final + Less Proforma)
     Ops->>Inv: Issue Final Invoice
-    Inv->>Cnt: Acquire Next Sequence (NNNN/AST.INV/Roman/YYYY)
-    Inv-->>Ops: PDF: INVOICE + Subtotal / Less Advance / GRAND TOTAL
-    Ops->>Inv: Mark Paid
-    Inv->>Rep: Include Net Final Revenue & Profit`,
+    Inv->>Cnt: Acquire NNNN/AST.INV/Roman/YYYY
+    Ops->>Inv: Record Payment #1 (e.g. 50% DP)
+    Note over Inv: Status stays Sent; PDF shows Paid & Balance Due
+    Ops->>Inv: Record Payment #2 / #3 (Remaining Balance)
+    Inv-->>Ops: balance_due = 0 -> Auto Status = PAID`,
       id: `sequenceDiagram
     autonumber
     participant Ops as Ops / Finance
-    participant Inv as Mesin Invoice
+    participant Sheet as Live Billing Sheet
+    participant Inv as Invoice & Pembayaran
     participant Cnt as Counter AST.INV
-    participant Rep as Laporan Pendapatan & Eksekutif
 
-    Ops->>Inv: Buat Draf (type = proforma)
-    Ops->>Inv: Terbitkan Proforma
-    Note over Inv,Cnt: Lewati nomor urut AST.INV (invoice_number = null)
-    Note over Inv,Rep: Tidak mengunci item tagihan & tidak masuk Laba
-    Inv-->>Ops: Header PDF: PROFORMA INVOICE
-
-    Ops->>Inv: Buat Draf Final (pre_departure / additional)
-    Ops->>Inv: Pilih less_proforma_id / isi advance_deduction
-    Inv->>Inv: Hitung GRAND TOTAL = Subtotal - Uang Muka
+    Ops->>Sheet: Urutkan baris & cek billing-diff
+    Sheet-->>Ops: Sorotan kuning pada item baru/berubah (web saja)
+    Ops->>Inv: POST sync-billing-sheet (Proforma)
+    Ops->>Inv: Terbitkan Proforma (tanpa nomor AST.INV)
+    Ops->>Inv: POST sync-billing-sheet (Final + Potong Proforma)
     Ops->>Inv: Terbitkan Invoice Final
-    Inv->>Cnt: Ambil Nomor Urut (NNNN/AST.INV/Romawi/YYYY)
-    Inv-->>Ops: PDF: INVOICE + Subtotal / Potongan / GRAND TOTAL
-    Ops->>Inv: Tandai Lunas
-    Inv->>Rep: Akui Pendapatan & Laba Bersih Final`,
+    Inv->>Cnt: Ambil NNNN/AST.INV/Romawi/YYYY
+    Ops->>Inv: Catat Pembayaran #1 (mis. DP 50%)
+    Note over Inv: Status tetap Sent; PDF menampilkan Terbayar & Sisa Tagihan
+    Ops->>Inv: Catat Pembayaran #2 / #3 (Pelunasan)
+    Inv-->>Ops: balance_due = 0 -> Status Otomatis = PAID`,
     },
   },
   {
@@ -219,8 +206,8 @@ const DIAGRAMS: DiagramDefinition[] = [
     },
     icon: ShieldCheck,
     summary: {
-      en: 'How Admin, Ops, Finance, and PR share operational visibility while safeguarding costs, invoicing, billing settings, and role permissions.',
-      id: 'Pembagian kewenangan Admin, Ops, Finance, dan PR untuk menjaga keamanan data biaya, penerbitan invoice, pengaturan bank, dan manajemen peran.',
+      en: 'How Admin, Ops, Finance, and PR share vessel call visibility while safeguarding vendor costs, invoice issuance, installment recording, billing settings, and role permissions.',
+      id: 'Pembagian kewenangan Admin, Ops, Finance, dan PR agar visibilitas kunjungan terjaga sambil melindungi biaya vendor, penerbitan invoice, pencatatan cicilan, dan pengaturan sistem.',
     },
     mermaidCode: {
       en: `flowchart TB
@@ -232,9 +219,9 @@ const DIAGRAMS: DiagramDefinition[] = [
     end
 
     subgraph Capabilities["Protected Modules & Capabilities"]
-        C_WORK["Job Sheet Work Fields & Attachments<br/>(jobitems.create, attachments.manage)"]
-        C_JO["Job Orders, Clients & Vessels<br/>(joborders.manage, clients.manage, vessels.create)"]
-        C_COST["Costs, FX Rates, Invoices & Reports<br/>(costs.view, jobitems.price, invoices.*, reports.view)"]
+        C_WORK["Live Billing Sheet Work Items, Crew Roster & Attachments<br/>(jobitems.create, attachments.manage)"]
+        C_JO["Vessel Calls, Companies & Vessels<br/>(joborders.manage, clients.manage, vessels.create)"]
+        C_COST["Costs, FX Rates, Sync Billing & Installments<br/>(costs.view, jobitems.price, invoices.manage, invoices.issue)"]
         C_ADMIN["Billing Settings, Users, Roles & Audit<br/>(settings.billing, users.manage, roles.manage, audit.view)"]
     end
 
@@ -255,9 +242,9 @@ const DIAGRAMS: DiagramDefinition[] = [
     end
 
     subgraph Capabilities["Modul & Kapabilitas Terproteksi"]
-        C_WORK["Input Kerja Job Sheet & Lampiran<br/>(jobitems.create, attachments.manage)"]
-        C_JO["Job Order, Klien & Kapal<br/>(joborders.manage, clients.manage, vessels.create)"]
-        C_COST["Biaya, Kurs, Invoice & Laporan<br/>(costs.view, jobitems.price, invoices.*, reports.view)"]
+        C_WORK["Item Kerja Live Sheet, Daftar Kru & Lampiran<br/>(jobitems.create, attachments.manage)"]
+        C_JO["Kunjungan Kapal, Perusahaan & Kapal<br/>(joborders.manage, clients.manage, vessels.create)"]
+        C_COST["Biaya, Kurs, Sinkron Tagihan & Cicilan<br/>(costs.view, jobitems.price, invoices.manage, invoices.issue)"]
         C_ADMIN["Pengaturan Tagihan, User, Peran & Audit<br/>(settings.billing, users.manage, roles.manage, audit.view)"]
     end
 
@@ -286,8 +273,6 @@ interface RenderedSvg {
 /**
  * Mengurai SVG hasil `mermaid.render()` dan membaca `viewBox` asli agar skala
  * zoom 40%–250% selalu akurat tanpa memotong tepi diagram.
- * Memperbarui tag pembuka `<svg>` langsung tanpa parser `image/svg+xml` agar
- * `<br>` HTML di dalam `<foreignObject>` milik Mermaid v11 tidak terpotong.
  */
 function parseMermaidSvg(rawSvg: string): RenderedSvg {
   const trimmed = rawSvg.trimStart()
@@ -361,7 +346,7 @@ function MermaidDiagramCard({ diagram, lang, isDark }: MermaidDiagramCardProps) 
         const mermaid = mermaidModule.default
         mermaid.initialize({
           startOnLoad: false,
-          theme: isDark ? 'dark' : 'default',
+          theme: isDark ? 'dark' : 'neutral',
           securityLevel: 'strict',
           fontFamily: 'Roboto Variable, ui-sans-serif, system-ui, sans-serif',
           flowchart: {
@@ -631,7 +616,7 @@ export default function AdminBusinessFlowchart() {
               onClick={() => setActiveTab(d.id)}
               className={`flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors ${
                 isActive
-                  ? 'border-primary text-gold-text'
+                  ? 'border-primary text-foreground'
                   : 'border-transparent text-muted-foreground hover:text-foreground'
               }`}
             >

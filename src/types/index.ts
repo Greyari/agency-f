@@ -141,7 +141,30 @@ export interface AgencyVessel {
   loa_meters?: string | null
   trade_type?: VesselTradeType
   ex_vessel_name?: string | null
+  default_client_id?: string | null
+  default_client?: {
+    id: string
+    name: string
+    contact_name?: string | null
+    contact_email?: string | null
+    contact_phone?: string | null
+    billing_address?: string | null
+    fax?: string | null
+    website?: string | null
+    default_currency?: Currency
+    default_discount_pct?: string | null
+  } | null
   is_active: boolean
+}
+
+export interface VesselHistory {
+  vessel: AgencyVessel
+  job_orders: JobOrder[]
+  invoices: Invoice[]
+  summary: {
+    total_calls: number
+    total_invoices: number
+  }
 }
 
 export interface FollowUp {
@@ -193,6 +216,25 @@ export interface BankAccountSnapshot {
   location?: string | null
 }
 
+export interface InvoicePayment {
+  id: string
+  invoice_id: string
+  payment_date: string
+  amount: string
+  bank_account_id: string | null
+  bank_account?: {
+    id: string
+    currency: Currency
+    bank_name: string
+    account_number: string
+  } | null
+  reference: string | null
+  notes: string | null
+  recorded_by: number | null
+  recorder?: { id: number; name: string } | null
+  created_at: string
+}
+
 export interface InvoiceRevision {
   id: string
   display_number: string | null
@@ -239,6 +281,10 @@ export interface Invoice {
   subtotal?: string
   /** Two decimals, computed by the API from the lines minus advance_deduction. */
   total: string
+  /** Sum of recorded InvoicePayment amounts. */
+  paid_amount?: string
+  /** Remaining unpaid balance (`max(0, total - paid_amount)`). */
+  balance_due?: string
   billed_to: string | null
   job_order?: {
     id: string
@@ -254,6 +300,8 @@ export interface Invoice {
   }
   /** On show, store and update; not on list rows. */
   lines?: InvoiceLine[]
+  /** On show and sync-billing-sheet. */
+  payments?: InvoicePayment[]
   /** Show only: what was printed at issue. */
   bank_account?: BankAccountSnapshot | null
   /** Show only: every version of this number, in order. */
@@ -343,7 +391,8 @@ export interface JobOrder {
   subject?: string | null
   owner_id: string | null
   owner_name: string | null
-  status: 'enquiry' | 'ongoing' | 'departed' | 'lost'
+  status: 'enquiry' | 'appointed' | 'ongoing' | 'departed' | 'lost'
+  appointed_at?: string | null
   eta: string | null
   etd: string | null
   location: string | null
@@ -359,6 +408,7 @@ export interface JobOrder {
     loa_meters?: string | null
     trade_type?: VesselTradeType
     ex_vessel_name?: string | null
+    default_client_id?: string | null
   }
   secondary_vessel?: {
     id: string
@@ -379,6 +429,8 @@ export interface JobOrder {
   billing_status?: BillingStatus
 }
 
+export type QuotationSection = 'I' | 'II' | 'III'
+
 export type ServicePricingType =
   | 'fixed_unit'
   | 'cost_plus_percent'
@@ -388,18 +440,55 @@ export type ServicePricingType =
   | 'tiered_gt_flat'
   | 'tiered_gt_hourly'
 
+export interface FormulaConfig {
+  multiplier_pct?: number | string | null
+  period_days?: number
+  rate_per_gt?: number | string
+  fixed_fee?: number | string
+  var_rate?: number | string
+  min_per_trip?: number | string
+  min_hours_per_way?: number | string
+  tariff_currency?: string
+  default_ways?: number
+  tiers?: Array<{
+    min_gt: number
+    max_gt: number | null
+    label: string
+    foreign_rate: string
+    domestic_rate: string
+  }>
+  [key: string]: unknown
+}
+
+export interface FormulaParams {
+  multiplier_pct?: number | string | null
+  deduction_amount?: number | string | null
+  deduction_note?: string | null
+  days?: number | string
+  periods?: number | string
+  trips?: number | string
+  hours?: number | string
+  ways?: number | string
+  tug_count?: number | string
+  gt?: number | string
+  rate_per_gt?: number | string
+  dock_days_excluded?: number | string
+  [key: string]: unknown
+}
+
 /** One entry of the service catalog. Decimals arrive as strings. */
 export interface ServiceItem {
   id: string
   category_id: string
   category: { id: string; name: string } | null
+  quotation_section?: QuotationSection
   code: string
   name: string
   pricing_type: ServicePricingType
   unit: string | null
   /** Absent (not null) when the caller lacks `costs.view`. */
   default_fee_pct?: string | null
-  formula_config?: Record<string, unknown> | null
+  formula_config?: FormulaConfig | null
   is_active: boolean
   prices_count: number
 }
@@ -465,7 +554,7 @@ export interface JobOrderItem {
   handling_fee_mode?: HandlingFeeMode
   crew_name?: string | null
   dock_days_excluded?: number
-  formula_params?: Record<string, unknown> | null
+  formula_params?: FormulaParams | null
   formula_text?: string | null
   billing_amount: string | null
   /** True while `billing_amount` is a typed amount that no other change recomputes. */
@@ -474,7 +563,40 @@ export interface JobOrderItem {
   price_override_reason: string | null
   pricing_status: PricingStatus
   requested_by_name: string | null
+  sort_order?: number
   attachments: JobOrderItemAttachment[]
+}
+
+export type JobOrderCrewRoleType = 'on_signer' | 'off_signer' | 'visitor' | 'other'
+
+export interface JobOrderCrew {
+  id: string
+  job_order_id: string
+  name: string
+  role_type: JobOrderCrewRoleType
+  nationality: string | null
+  passport_no: string | null
+  notes: string | null
+  sort_order: number
+  created_at?: string
+  updated_at?: string
+}
+
+export interface BillingDiff {
+  base_invoice_id: string | null
+  base_display_number: string | null
+  added_item_ids: string[]
+  changed_item_ids: string[]
+}
+
+export interface DashboardCounts {
+  enquiries: number
+  appointed: number
+  ongoing: number
+  departedThisMonth: number
+  uninvoiced: number
+  unpaidInvoices: number
+  draftInvoices: number
 }
 
 export interface JobSheetMeta {

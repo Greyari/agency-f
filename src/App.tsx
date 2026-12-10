@@ -8,11 +8,11 @@
  * 1. Menginisialisasi `QueryClient` TanStack Query dan mesin lokalisasi `@/i18n`.
  * 2. Memvalidasi status login dan kapabilitas pengguna di `ProtectedRoute`
  *    sebelum merender `<AppLayout />` atau halaman spesifik.
- * 3. Mendaftarkan rute penuh untuk Panduan Aplikasi (`/guide`), form Job Order
- *    & Item Job Sheet (`/job-orders/new`, `/job-orders/:id/edit`,
- *    `/job-orders/:id/items/new`, `/job-orders/:id/items/:itemId/edit`),
- *    form Invoice (`/invoices/new`, `/invoices/:id/edit`), serta halaman Harga
- *    Katalog (`/reference/catalog/:itemId/prices`).
+ * 3. Mendaftarkan rute penuh untuk Dasbor Operasional, Panduan Aplikasi (`/guide`),
+ *    Kunjungan Kapal (`/job-orders/*`), Kapal & Riwayat (`/reference/vessels/:id`),
+ *    Perusahaan Bill To (`/clients`), Invoice & Cicilan (`/invoices/*`), Daftar
+ *    Tarif 3 Bagian (`/reference/service-items`, `/reference/catalog/:itemId/prices`),
+ *    serta Administrasi.
  * ============================================================================
  */
 
@@ -26,20 +26,20 @@ import '@/i18n'
 import AppLayout from '@/layouts/AppLayout'
 import LoginPage from '@/pages/auth/LoginPage'
 import DashboardPage from '@/pages/dashboard/DashboardPage'
-import ExecutiveDashboardPage from '@/pages/dashboard/ExecutiveDashboardPage'
 import AppGuidePage from '@/pages/guide/AppGuidePage'
 import JobOrdersPage from '@/pages/job-orders/JobOrdersPage'
 import JobOrderDetailPage from '@/pages/job-orders/JobOrderDetailPage'
 import JobOrderFormPage from '@/pages/job-orders/JobOrderFormPage'
 import JobSheetItemFormPage from '@/pages/job-orders/JobSheetItemFormPage'
+import BillingCanvasWorkspace from '@/pages/job-orders/BillingCanvasWorkspace'
 import InvoicesPage from '@/pages/invoices/InvoicesPage'
 import InvoiceDetailPage from '@/pages/invoices/InvoiceDetailPage'
 import InvoiceFormPage from '@/pages/invoices/InvoiceFormPage'
 import ClientsPage from '@/pages/clients/ClientsPage'
 import ReferencePage from '@/pages/reference/ReferencePage'
+import VesselDetailPage from '@/pages/reference/VesselDetailPage'
 import CatalogPage from '@/pages/reference/CatalogPage'
 import CatalogPricesPage from '@/pages/reference/CatalogPricesPage'
-import RevenuePage from '@/pages/reports/RevenuePage'
 import UsersPage from '@/pages/users/UsersPage'
 import AccountPage from '@/pages/account/AccountPage'
 import RolesPage from '@/pages/roles/RolesPage'
@@ -88,11 +88,11 @@ export default function App() {
           <Route path="/" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
-            <Route path="dashboard/executive" element={<ProtectedRoute permission="reports.view"><ExecutiveDashboardPage /></ProtectedRoute>} />
             <Route path="guide" element={<AppGuidePage />} />
 
-            {/* Job Orders & Job Sheet */}
+            {/* Vessel Calls & Live Billing Sheet */}
             <Route path="job-orders" element={<JobOrdersPage />} />
+            <Route path="billing-canvas" element={<BillingCanvasWorkspace />} />
             <Route path="job-orders/new" element={<ProtectedRoute permission="joborders.manage"><JobOrderFormPage /></ProtectedRoute>} />
             <Route path="job-orders/:id" element={<JobOrderDetailPage />} />
             <Route path="job-orders/:id/edit" element={<ProtectedRoute permission="joborders.manage"><JobOrderFormPage /></ProtectedRoute>} />
@@ -100,20 +100,20 @@ export default function App() {
             <Route path="job-orders/:id/items/:itemId/edit" element={<JobSheetItemFormPage />} />
             <Route path="board" element={<LegacyBoardRedirect />} />
 
-            {/* Invoices */}
+            {/* Invoices & Installment Payments */}
             <Route path="invoices" element={<InvoicesPage />} />
             <Route path="invoices/new" element={<ProtectedRoute permission="invoices.manage"><InvoiceFormPage /></ProtectedRoute>} />
             <Route path="invoices/:id" element={<InvoiceDetailPage />} />
             <Route path="invoices/:id/edit" element={<ProtectedRoute permission="invoices.manage"><InvoiceFormPage /></ProtectedRoute>} />
 
-            {/* Clients & Reference Data */}
+            {/* Fleet, Companies (Bill To) & Tariff Menu */}
             <Route path="clients" element={<ClientsPage />} />
+            <Route path="reference/vessels/:id" element={<VesselDetailPage />} />
             <Route path="reference/service-items" element={<CatalogPage />} />
             <Route path="reference/catalog/:itemId/prices" element={<CatalogPricesPage />} />
             <Route path="reference/:table" element={<ReferencePage />} />
 
-            {/* Reports, Account & Administration */}
-            <Route path="reports/revenue" element={<ProtectedRoute permission="reports.view"><RevenuePage /></ProtectedRoute>} />
+            {/* Account & Administration */}
             <Route path="account" element={<AccountPage />} />
             <Route path="admin/users" element={<ProtectedRoute permission="users.manage"><UsersPage /></ProtectedRoute>} />
             <Route path="admin/roles" element={<ProtectedRoute permission="roles.manage"><RolesPage /></ProtectedRoute>} />

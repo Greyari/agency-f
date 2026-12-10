@@ -46,6 +46,7 @@ import type {
   HandlingFeeMode,
   InvoiceLineCategory,
   JobOrder,
+  JobOrderCrew,
   JobOrderItem,
   JobOrderItemSource,
   JobSheetMeta,
@@ -130,6 +131,9 @@ type Form = {
   fpGt: string
   fpTradeType: '' | VesselTradeType
   fpExchangeRate: string
+  fpMultiplierPct: string
+  fpDeductionAmount: string
+  fpDeductionNote: string
 }
 
 const trimZeros = (value: string) =>
@@ -175,6 +179,9 @@ function initialForm(item: JobOrderItem | null): Form {
       fpGt: '',
       fpTradeType: '',
       fpExchangeRate: '',
+      fpMultiplierPct: '',
+      fpDeductionAmount: '',
+      fpDeductionNote: '',
     }
   }
   const computable = (item.service_item?.pricing_type ?? 'ad_hoc') !== 'ad_hoc'
@@ -215,6 +222,9 @@ function initialForm(item: JobOrderItem | null): Form {
     fpGt: paramStr(fp, 'gt'),
     fpTradeType,
     fpExchangeRate: paramStr(fp, 'exchange_rate'),
+    fpMultiplierPct: paramStr(fp, 'multiplier_pct'),
+    fpDeductionAmount: paramStr(fp, 'deduction_amount'),
+    fpDeductionNote: paramStr(fp, 'deduction_note'),
   }
 }
 
@@ -222,8 +232,6 @@ function buildFormulaParams(
   type: ServicePricingType,
   f: Form,
 ): Record<string, unknown> | null {
-  if (!isFormulaType(type)) return null
-
   const out: Record<string, unknown> = {}
   const putNum = (key: string, raw: string) => {
     const trimmed = raw.trim()
@@ -249,6 +257,10 @@ function buildFormulaParams(
     putNum('gt', f.fpGt)
     putNum('exchange_rate', f.fpExchangeRate)
   }
+
+  putNum('multiplier_pct', f.fpMultiplierPct)
+  putNum('deduction_amount', f.fpDeductionAmount)
+  if (f.fpDeductionNote.trim()) out.deduction_note = f.fpDeductionNote.trim()
 
   return Object.keys(out).length > 0 ? out : null
 }
@@ -318,12 +330,12 @@ function quoteText(
     }
     if (quote.resolved_gt) {
       return isId
-        ? `Tarif maritim (GRT ${quote.resolved_gt}): lengkapi parameter rumus/kurs untuk pratinjau.`
-        : `Maritime formula (GT ${quote.resolved_gt}): enter formula/FX params to preview.`
+        ? `Tarif maritim (GR ${quote.resolved_gt}): lengkapi parameter rumus/kurs untuk pratinjau.`
+        : `Maritime formula (GR ${quote.resolved_gt}): enter formula/FX params to preview.`
     }
     return isId
-      ? 'Tarif rumus maritim: isi parameter atau GRT untuk menghitung otomatis.'
-      : 'Maritime formula: fill parameters or GT to compute automatically.'
+      ? 'Tarif rumus maritim: isi parameter atau GR (Gross Ton) untuk menghitung otomatis.'
+      : 'Maritime formula: fill parameters or GR (Gross Ton) to compute automatically.'
   }
   if (quote.unit_price == null) return t('jobSheet.quote.none')
   return t('jobSheet.quote.fixed', {
@@ -399,6 +411,13 @@ function JobSheetItemFormBody({
   })
   const categoryOptions = useMemo(() => categories.map(categoryToOption), [categories])
 
+  const { data: crewRoster = [] } = useQuery({
+    queryKey: ['job-order-crew', jobOrder.id],
+    enabled: showWork,
+    queryFn: async () =>
+      (await api.get<{ data: JobOrderCrew[] }>(`/job-orders/${jobOrder.id}/crew`)).data.data,
+  })
+
   // [Tahap 2] Kutipan harga & pratinjau rumus maritim reaktif
   const quoteReady =
     adding &&
@@ -426,15 +445,21 @@ function JobSheetItemFormBody({
     if (form.discountPct.trim()) base.discountPct = form.discountPct.trim()
     if (form.fpTradeType) base.tradeType = form.fpTradeType
     if (form.fpGt.trim()) base.gt = form.fpGt.trim()
+    if (form.fpMultiplierPct.trim()) base.multiplierPct = form.fpMultiplierPct.trim()
+    if (form.fpDeductionAmount.trim()) base.deductionAmount = form.fpDeductionAmount.trim()
+    if (form.fpDeductionNote.trim()) base.deductionNote = form.fpDeductionNote.trim()
     return base
   }, [
     formulaBased,
     form.discountPct,
     form.dockDaysExcluded,
     form.fpDays,
+    form.fpDeductionAmount,
+    form.fpDeductionNote,
     form.fpExchangeRate,
     form.fpGt,
     form.fpHours,
+    form.fpMultiplierPct,
     form.fpPeriods,
     form.fpTradeType,
     form.fpTrips,
@@ -492,6 +517,9 @@ function JobSheetItemFormBody({
       fpGt: '',
       fpTradeType: '',
       fpExchangeRate: '',
+      fpMultiplierPct: '',
+      fpDeductionAmount: '',
+      fpDeductionNote: '',
     }))
   }
 
@@ -527,7 +555,6 @@ function JobSheetItemFormBody({
   const nextFormulaParams = buildFormulaParams(type, form)
   const initialFormulaParams = buildFormulaParams(type, initial)
   const formulaParamsChanged =
-    formulaBased &&
     JSON.stringify(nextFormulaParams) !== JSON.stringify(initialFormulaParams)
 
   const price = canPrice ? priceKeys(type, form, initial) : {}
@@ -744,12 +771,18 @@ function JobSheetItemFormBody({
                   </Label>
                   <Input
                     id="js-crew-name"
+                    list="js-crew-roster-list"
                     maxLength={120}
                     placeholder={isId ? 'Mis. Capt. Ahmad' : 'e.g. Capt. Ahmad'}
                     aria-invalid={!!fieldErrors.crewName}
                     value={form.crewName}
                     onChange={(e) => set('crewName', e.target.value)}
                   />
+                  <datalist id="js-crew-roster-list">
+                    {crewRoster.map((c) => (
+                      <option key={c.id} value={c.name} />
+                    ))}
+                  </datalist>
                   <FieldError message={fieldErrors.crewName} />
                 </div>
               </>
@@ -819,7 +852,7 @@ function JobSheetItemFormBody({
                   </p>
                   {quote.data?.resolved_gt && (
                     <p className="text-[11px] text-muted-foreground">
-                      {isId ? 'GT terdeteksi dari kapal:' : 'Resolved vessel GT:'}{' '}
+                      {isId ? 'GR (Gross Ton) terdeteksi dari kapal:' : 'Resolved vessel GR (Gross Ton):'}{' '}
                       <span className="font-mono font-semibold text-foreground">
                         {quote.data.resolved_gt}
                       </span>
@@ -878,7 +911,9 @@ function JobSheetItemFormBody({
                       </div>
                     )}
                     <div className="grid gap-1.5">
-                      <Label htmlFor="fp-gt">{isId ? 'Override GT' : 'GT Override'}</Label>
+                      <Label htmlFor="fp-gt">
+                        {isId ? 'Override GR (Gross Ton)' : 'GR (Gross Ton) Override'}
+                      </Label>
                       <Input
                         id="fp-gt"
                         type="number"
@@ -911,7 +946,9 @@ function JobSheetItemFormBody({
                       />
                     </div>
                     <div className="grid gap-1.5">
-                      <Label htmlFor="fp-gt">{isId ? 'Override GT' : 'GT Override'}</Label>
+                      <Label htmlFor="fp-gt">
+                        {isId ? 'Override GR (Gross Ton)' : 'GR (Gross Ton) Override'}
+                      </Label>
                       <Input
                         id="fp-gt"
                         type="number"
@@ -953,7 +990,9 @@ function JobSheetItemFormBody({
                       </Select>
                     </div>
                     <div className="grid gap-1.5">
-                      <Label htmlFor="fp-gt">{isId ? 'Override GT' : 'GT Override'}</Label>
+                      <Label htmlFor="fp-gt">
+                        {isId ? 'Override GR (Gross Ton)' : 'GR (Gross Ton) Override'}
+                      </Label>
                       <Input
                         id="fp-gt"
                         type="number"
@@ -1055,7 +1094,9 @@ function JobSheetItemFormBody({
                       </Select>
                     </div>
                     <div className="grid gap-1.5">
-                      <Label htmlFor="fp-gt">{isId ? 'Override GT' : 'GT Override'}</Label>
+                      <Label htmlFor="fp-gt">
+                        {isId ? 'Override GR (Gross Ton)' : 'GR (Gross Ton) Override'}
+                      </Label>
                       <Input
                         id="fp-gt"
                         type="number"
@@ -1320,6 +1361,49 @@ function JobSheetItemFormBody({
                     onChange={(e) => set('discountPct', e.target.value)}
                   />
                   <FieldError message={fieldErrors.discountPct} />
+                </div>
+
+                <div className="grid gap-2">
+                  <Label htmlFor="js-multiplier-pct">{t('board.multiplierPct')}</Label>
+                  <Input
+                    id="js-multiplier-pct"
+                    type="number"
+                    min={0}
+                    max={1000}
+                    step="1"
+                    inputMode="decimal"
+                    placeholder="100"
+                    value={form.fpMultiplierPct}
+                    onChange={(e) => set('fpMultiplierPct', e.target.value)}
+                  />
+                </div>
+
+                <div className="grid gap-2">
+                  <Label htmlFor="js-deduction-amount">
+                    {t('board.deductionAmount')} ({jobOrder.currency})
+                  </Label>
+                  <Input
+                    id="js-deduction-amount"
+                    type="number"
+                    min={0}
+                    max={MAX_AMOUNT}
+                    step="0.01"
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    value={form.fpDeductionAmount}
+                    onChange={(e) => set('fpDeductionAmount', e.target.value)}
+                  />
+                </div>
+
+                <div className="grid gap-2">
+                  <Label htmlFor="js-deduction-note">{t('board.deductionNote')}</Label>
+                  <Input
+                    id="js-deduction-note"
+                    maxLength={255}
+                    placeholder="e.g. Already invoiced to ASL Shipyard"
+                    value={form.fpDeductionNote}
+                    onChange={(e) => set('fpDeductionNote', e.target.value)}
+                  />
                 </div>
 
                 {computable ? (

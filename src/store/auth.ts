@@ -83,7 +83,6 @@ const DEFAULTS: Record<string, string[]> = {
   'invoices.issue': ['Admin', 'Finance'],
   'invoices.revise': ['Admin', 'Finance'],
   'settings.billing': ['Admin'],
-  'reports.view': ['Admin', 'Finance'],
   'categories.manage': ['Admin'],
   'catalog.manage': ['Admin', 'Finance'],
   'costs.view': ['Admin', 'Finance'],

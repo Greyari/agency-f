@@ -2,18 +2,21 @@
  * ============================================================================
  * @file JobOrderDetailPage.tsx
  * @description Halaman rincian satu Job Order yang terstruktur dengan
- *              `<PageHeader>` breadcrumb, strip KPI ringkas, serta 3 tab utama:
- *              1. Overview & Follow-ups (detail kapal, transisi status, tindak lanjut)
- *              2. Job Sheet (N) (`JobSheetPanel`)
- *              3. Invoices & Billing (N) (`JobOrderBillingCard`)
+ *              `<PageHeader>` breadcrumb, strip KPI ringkas, status stepper
+ *              lifecycle (`enquiry` -> `appointed` -> `ongoing` -> `departed`),
+ *              serta 4 tab utama Phase 5:
+ *              1. Live Billing Sheet (1-Screen `JobSheetPanel`)
+ *              2. Crew Roster (`CrewRosterTab`)
+ *              3. Invoices & Installments (`JobOrderBillingCard`)
+ *              4. Call Overview & Follow-ups
  *
  * ALUR KERJA (JOB ORDER DETAIL FLOW):
  * 1. Mengambil data Job Order via `GET /job-orders/{id}` (bila 404 -> `<NotFoundPage />`),
- *    serta jumlah item job sheet dan ringkasan penagihan untuk badge tab & strip KPI.
- * 2. Merender `<PageHeader>` dengan breadcrumb `Job Orders > {jo_number}` serta
- *    tombol Edit (`/job-orders/:id/edit`) dan Create Invoice (`/invoices/new?jobOrderId=:id`).
- * 3. Mengelola navigasi tab (`?tab=overview|sheet|billing`), catatan tindak lanjut
- *    (`POST /job-orders/{id}/follow-ups`), transisi status, dan hapus job order.
+ *    jumlah item live billing sheet, daftar kru, dan ringkasan penagihan.
+ * 2. Merender `<PageHeader>`, strip KPI, dan bar transisi status 1-klik
+ *    (`Mark Appointed`, `Vessel arrived`, `Vessel departed`, `Mark lost`).
+ * 3. Mengelola navigasi tab (`?tab=sheet|crew|billing|overview`), follow-up,
+ *    serta hapus job order.
  * ============================================================================
  */
 
@@ -25,12 +28,16 @@ import axios from 'axios'
 import { toast } from 'sonner'
 import {
   Anchor,
+  CheckCircle2,
   ClipboardList,
   MessageSquarePlus,
+  Network,
   Pencil,
   ReceiptText,
   Ship as ShipIcon,
+  TableProperties,
   Trash2,
+  Users,
   XCircle,
 } from 'lucide-react'
 import { api } from '@/api/client'
@@ -42,6 +49,7 @@ import type {
   BillingSummary,
   CallType,
   JobOrder,
+  JobOrderCrew,
   JobOrderItem,
   JobSheetMeta,
 } from '@/types'
@@ -64,6 +72,8 @@ import { QueryError } from '@/components/ui/query-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import NotFoundPage from '@/pages/errors/NotFoundPage'
+import BillingCanvasWorkspace from './BillingCanvasWorkspace'
+import CrewRosterTab from './CrewRosterTab'
 import JobOrderBillingCard from './JobOrderBillingCard'
 import JobSheetPanel from './JobSheetPanel'
 
@@ -71,11 +81,14 @@ import JobSheetPanel from './JobSheetPanel'
 // 1. KONSTANTA & SUB-KOMPONEN (CONSTANTS & HELPERS)
 // ============================================================================
 
+const EMPTY_CREW: JobOrderCrew[] = []
+
 const STATUS_VARIANT: Record<
   JobOrder['status'],
   'default' | 'secondary' | 'outline' | 'destructive'
 > = {
   enquiry: 'outline',
+  appointed: 'secondary',
   ongoing: 'default',
   departed: 'secondary',
   lost: 'destructive',
@@ -88,7 +101,7 @@ const CALL_TYPE_LABELS: Record<CallType, string> = {
   shifting: 'Shifting',
 }
 
-type DetailTab = 'overview' | 'sheet' | 'billing'
+type DetailTab = 'sheet' | 'crew' | 'billing' | 'overview'
 
 const isNotFound = (error: unknown) =>
   axios.isAxiosError(error) && error.response?.status === 404
@@ -103,12 +116,19 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   )
 }
 
+/** Mengubah teks/angka GR menjadi numerik untuk tampilan gabungan Tug + Barge. */
+function parseGrNum(value?: string | null): number {
+  if (!value) return 0
+  const n = Number(String(value).replace(/[^0-9.]/g, ''))
+  return Number.isFinite(n) ? n : 0
+}
+
 // ============================================================================
 // 2. KOMPONEN UTAMA (JOB ORDER DETAIL PAGE)
 // ============================================================================
 
 /**
- * Halaman detail Job Order dengan breadcrumb, strip ringkasan KPI, dan 3 tab terorganisir.
+ * Halaman detail Job Order dengan breadcrumb, status stepper, strip KPI, dan 4 tab Phase 5.
  */
 export default function JobOrderDetailPage() {
   // --- A. Parameter, Kapabilitas & Pengambilan Data ---
@@ -127,11 +147,16 @@ export default function JobOrderDetailPage() {
   const defaultTab: DetailTab =
     params.get('newInvoice') === '1' || initialTabParam === 'billing'
       ? 'billing'
-      : initialTabParam === 'sheet'
-        ? 'sheet'
-        : 'overview'
+      : initialTabParam === 'crew'
+        ? 'crew'
+        : initialTabParam === 'overview'
+          ? 'overview'
+          : 'sheet'
 
   const [activeTab, setActiveTab] = useState<DetailTab>(defaultTab)
+  const [sheetViewMode, setSheetViewMode] = useState<'sheet' | 'canvas'>(() =>
+    params.get('view') === 'canvas' ? 'canvas' : 'sheet',
+  )
   const [followUpNote, setFollowUpNote] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -148,7 +173,7 @@ export default function JobOrderDetailPage() {
     retry: (count, e) => !isNotFound(e) && count < 1,
   })
 
-  // [Tahap 2] Muat jumlah item job sheet & ringkasan billing agar label tab & KPI strip selalu akurat
+  // [Tahap 2] Muat item live billing sheet, daftar kru & ringkasan billing untuk badge tab
   const { data: sheetData } = useQuery({
     queryKey: ['job-order-items', id],
     enabled: Boolean(jobOrder),
@@ -158,6 +183,13 @@ export default function JobOrderDetailPage() {
           `/job-orders/${id}/items`,
         )
       ).data,
+  })
+
+  const { data: crewData = EMPTY_CREW } = useQuery({
+    queryKey: ['job-order-crew', id],
+    enabled: Boolean(jobOrder),
+    queryFn: async () =>
+      (await api.get<{ data: JobOrderCrew[] }>(`/job-orders/${id}/crew`)).data.data,
   })
 
   const { data: billingData } = useQuery({
@@ -213,7 +245,7 @@ export default function JobOrderDetailPage() {
   const handleTabChange = (next: string) => {
     const tab = next as DetailTab
     setActiveTab(tab)
-    setParams(tab === 'overview' ? {} : { tab }, { replace: true })
+    setParams(tab === 'sheet' ? {} : { tab }, { replace: true })
   }
 
   // [Tahap 3] Tangani 404 secara langsung
@@ -222,6 +254,15 @@ export default function JobOrderDetailPage() {
   const back = jobOrder ? `/job-orders?status=${jobOrder.status}` : '/job-orders'
   const itemsCount = sheetData?.data.length ?? jobOrder?.items_count ?? 0
   const invoicesCount = billingData?.invoices.length ?? jobOrder?.invoices_count ?? 0
+
+  const primaryGr = parseGrNum(jobOrder?.vessel?.grt_numeric ?? jobOrder?.vessel?.grt)
+  const secondaryGr = parseGrNum(
+    jobOrder?.secondary_vessel?.grt_numeric ?? jobOrder?.secondary_vessel?.grt,
+  )
+  const combinedGr =
+    jobOrder?.secondary_vessel_name && primaryGr + secondaryGr > 0
+      ? primaryGr + secondaryGr
+      : null
 
   // --- C. Render Antarmuka Detail ---
   return (
@@ -329,7 +370,11 @@ export default function JobOrderDetailPage() {
                 {jobOrder.vessel_name}
               </p>
               <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
-                {jobOrder.vessel?.grt ? `GRT ${jobOrder.vessel.grt}` : 'GRT —'}
+                {combinedGr !== null
+                  ? `${t('board.combinedGrt')}: ${combinedGr.toLocaleString()}`
+                  : jobOrder.vessel?.grt
+                    ? `GR ${jobOrder.vessel.grt}`
+                    : 'GR —'}
                 {jobOrder.secondary_vessel_name
                   ? ` · / ${jobOrder.secondary_vessel_name}`
                   : ''}
@@ -346,7 +391,7 @@ export default function JobOrderDetailPage() {
                   : '—'}
               </p>
               <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                {itemsCount} {isId ? 'item job sheet' : 'job sheet items'}
+                {itemsCount} {isId ? 'item billing' : 'billing items'}
               </p>
             </div>
 
@@ -363,24 +408,197 @@ export default function JobOrderDetailPage() {
             </div>
           </div>
 
-          {/* 3 Tab Utama: Overview & Follow-ups | Job Sheet (N) | Invoices & Billing (N) */}
+          {/* Stepper Status Lifecycle 1-Klik */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {(['enquiry', 'appointed', 'ongoing', 'departed'] as const).map((step, i) => {
+                const currentIdx = ['enquiry', 'appointed', 'ongoing', 'departed'].indexOf(
+                  jobOrder.status,
+                )
+                const reached = jobOrder.status !== 'lost' && i <= currentIdx
+                const active = jobOrder.status === step
+                return (
+                  <div key={step} className="flex items-center gap-2">
+                    {i > 0 && <span className="text-muted-foreground">→</span>}
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium ${
+                        active
+                          ? 'bg-primary text-primary-foreground'
+                          : reached
+                            ? 'bg-muted text-foreground'
+                            : 'text-muted-foreground'
+                      }`}
+                    >
+                      {reached && !active && <CheckCircle2 className="size-3" />}
+                      {t(`board.${step}`)}
+                    </span>
+                  </div>
+                )
+              })}
+              {jobOrder.appointed_at && (
+                <span className="ml-1 font-mono text-[11px] text-muted-foreground">
+                  · {t('board.appointedAt')}: {formatDateTime(jobOrder.appointed_at)}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {canWrite && jobOrder.status === 'enquiry' && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 rounded-full text-destructive hover:text-destructive"
+                    disabled={setCallStatus.isPending}
+                    onClick={() => setCallStatus.mutate('lost')}
+                  >
+                    <XCircle className="mr-1.5 size-3.5" />
+                    {t('board.markLost')}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 rounded-full font-semibold"
+                    disabled={setCallStatus.isPending}
+                    onClick={() => setCallStatus.mutate('appointed')}
+                  >
+                    <CheckCircle2 className="mr-1.5 size-3.5" />
+                    {t('board.markAppointed')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="h-8 rounded-full bg-primary font-semibold text-primary-foreground hover:bg-gold-600"
+                    disabled={setCallStatus.isPending}
+                    onClick={() => setCallStatus.mutate('ongoing')}
+                  >
+                    <Anchor className="mr-1.5 size-3.5" />
+                    {t('board.markOngoing')}
+                  </Button>
+                </>
+              )}
+              {canWrite && jobOrder.status === 'appointed' && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 rounded-full text-destructive hover:text-destructive"
+                    disabled={setCallStatus.isPending}
+                    onClick={() => setCallStatus.mutate('lost')}
+                  >
+                    <XCircle className="mr-1.5 size-3.5" />
+                    {t('board.markLost')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="h-8 rounded-full bg-primary font-semibold text-primary-foreground hover:bg-gold-600"
+                    disabled={setCallStatus.isPending}
+                    onClick={() => setCallStatus.mutate('ongoing')}
+                  >
+                    <Anchor className="mr-1.5 size-3.5" />
+                    {t('board.markOngoing')}
+                  </Button>
+                </>
+              )}
+              {canWrite && jobOrder.status === 'ongoing' && (
+                <Button
+                  size="sm"
+                  className="h-8 rounded-full bg-primary font-semibold text-primary-foreground hover:bg-gold-600"
+                  disabled={setCallStatus.isPending}
+                  onClick={() => setCallStatus.mutate('departed')}
+                >
+                  <ShipIcon className="mr-1.5 size-3.5" />
+                  {t('board.markDeparted')}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* 4 Tab Utama Phase 5: Live Billing Sheet | Crew Roster | Invoices & Installments | Call Overview & Follow-ups */}
           <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-4">
             <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
-              <TabsTrigger value="overview" className="gap-1.5">
-                <Anchor className="size-3.5" />
-                {isId ? 'Ringkasan & Tindak Lanjut' : 'Overview & Follow-ups'}
-              </TabsTrigger>
               <TabsTrigger value="sheet" className="gap-1.5">
                 <ClipboardList className="size-3.5" />
-                {t('jobSheet.title')} ({itemsCount})
+                {t('board.liveBillingSheet')} ({itemsCount})
+              </TabsTrigger>
+              <TabsTrigger value="crew" className="gap-1.5">
+                <Users className="size-3.5" />
+                {t('board.crewRoster')} ({crewData.length})
               </TabsTrigger>
               <TabsTrigger value="billing" className="gap-1.5">
                 <ReceiptText className="size-3.5" />
-                {isId ? 'Invoice & Penagihan' : 'Invoices & Billing'} ({invoicesCount})
+                {t('board.invoicesInstallments')} ({invoicesCount})
+              </TabsTrigger>
+              <TabsTrigger value="overview" className="gap-1.5">
+                <Anchor className="size-3.5" />
+                {t('board.callOverview')}
               </TabsTrigger>
             </TabsList>
 
-            {/* Tab 1: Overview, Lifecycle Actions & Follow-ups */}
+            {/* Tab 1: 1-Screen Live Billing Sheet & Toggle Canvas View */}
+            <TabsContent value="sheet" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 shadow-2xs">
+                <span className="text-xs font-medium text-muted-foreground">
+                  {isId
+                    ? 'Pilih mode kerja: Tabel Ringkas (Sheet View) atau Kanvas Node Interaktif (Canvas View).'
+                    : 'Choose workspace mode: Compact Table (Sheet View) or Interactive Node Canvas (Canvas View).'}
+                </span>
+
+                <div
+                  className="inline-flex rounded-full border border-border bg-muted/60 p-0.5"
+                  role="group"
+                  aria-label="Billing view mode"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSheetViewMode('sheet')
+                      setParams({}, { replace: true })
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
+                      sheetViewMode === 'sheet'
+                        ? 'bg-primary text-primary-foreground shadow-2xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <TableProperties className="size-3.5" />
+                    {isId ? 'Sheet View' : 'Sheet View'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSheetViewMode('canvas')
+                      setParams({ view: 'canvas' }, { replace: true })
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
+                      sheetViewMode === 'canvas'
+                        ? 'bg-primary text-primary-foreground shadow-2xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <Network className="size-3.5" />
+                    {t('board.canvasView')}
+                  </button>
+                </div>
+              </div>
+
+              {sheetViewMode === 'canvas' ? (
+                <BillingCanvasWorkspace embeddedJobOrderId={jobOrder.id} />
+              ) : (
+                <JobSheetPanel jobOrder={jobOrder} />
+              )}
+            </TabsContent>
+
+            {/* Tab 2: Crew Roster */}
+            <TabsContent value="crew">
+              <CrewRosterTab jobOrder={jobOrder} />
+            </TabsContent>
+
+            {/* Tab 3: Invoices & Installments */}
+            <TabsContent value="billing">
+              <JobOrderBillingCard jobOrder={jobOrder} />
+            </TabsContent>
+
+            {/* Tab 4: Call Overview & Follow-ups */}
             <TabsContent value="overview" className="space-y-5">
               <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-2xs">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
@@ -388,63 +606,31 @@ export default function JobOrderDetailPage() {
                     {isId ? 'Informasi Panggilan Kapal' : 'Vessel Call Details'}
                   </h2>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {canWrite && jobOrder.status === 'enquiry' && (
-                      <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 rounded-full text-destructive hover:text-destructive"
-                          disabled={setCallStatus.isPending}
-                          onClick={() => setCallStatus.mutate('lost')}
-                        >
-                          <XCircle className="mr-1.5 size-3.5" />
-                          {t('board.markLost')}
-                        </Button>
-                        <Button
-                          size="sm"
-                          className="h-8 rounded-full bg-primary font-semibold text-primary-foreground hover:bg-gold-600"
-                          disabled={setCallStatus.isPending}
-                          onClick={() => setCallStatus.mutate('ongoing')}
-                        >
-                          <Anchor className="mr-1.5 size-3.5" />
-                          {t('board.markOngoing')}
-                        </Button>
-                      </>
-                    )}
-                    {canWrite && jobOrder.status === 'ongoing' && (
-                      <Button
-                        size="sm"
-                        className="h-8 rounded-full bg-primary font-semibold text-primary-foreground hover:bg-gold-600"
-                        disabled={setCallStatus.isPending}
-                        onClick={() => setCallStatus.mutate('departed')}
-                      >
-                        <ShipIcon className="mr-1.5 size-3.5" />
-                        {t('board.markDeparted')}
-                      </Button>
-                    )}
-                    {canDelete && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-8 rounded-full text-destructive hover:text-destructive"
-                        onClick={() => setConfirmDelete(true)}
-                      >
-                        <Trash2 className="mr-1.5 size-3.5" />
-                        {t('common.delete')}
-                      </Button>
-                    )}
-                  </div>
+                  {canDelete && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 rounded-full text-destructive hover:text-destructive"
+                      onClick={() => setConfirmDelete(true)}
+                    >
+                      <Trash2 className="mr-1.5 size-3.5" />
+                      {t('common.delete')}
+                    </Button>
+                  )}
                 </div>
 
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl border border-border/70 bg-muted/30 p-4 sm:grid-cols-3 lg:grid-cols-5">
                   <Fact label={t('board.client')}>{jobOrder.owner_name ?? '—'}</Fact>
                   <Fact label={t('invoices.subject')}>{jobOrder.subject ?? '—'}</Fact>
+                  <Fact label={t('board.grt')}>
+                    {jobOrder.vessel?.grt ?? '—'}
+                    {combinedGr !== null ? ` (Combined: ${combinedGr.toLocaleString()} GR)` : ''}
+                  </Fact>
                   <Fact label={isId ? 'Tongkang / Kapal Kedua' : 'Towed Barge'}>
                     {jobOrder.secondary_vessel_name
                       ? `${jobOrder.secondary_vessel_name}${
                           jobOrder.secondary_vessel?.grt
-                            ? ` (GRT ${jobOrder.secondary_vessel.grt})`
+                            ? ` (GR ${jobOrder.secondary_vessel.grt})`
                             : ''
                         }`
                       : '—'}
@@ -455,9 +641,12 @@ export default function JobOrderDetailPage() {
                   </Fact>
                   <Fact label={t('board.pic')}>{picNames(jobOrder)}</Fact>
                   <Fact label={t('board.currency')}>
-                    <span className="font-mono font-semibold text-gold-text">
+                    <span className="font-mono font-semibold text-foreground">
                       {jobOrder.currency}
                     </span>
+                  </Fact>
+                  <Fact label={t('board.appointedAt')}>
+                    {formatDateTime(jobOrder.appointed_at)}
                   </Fact>
                   <Fact label={t('board.eta')}>{formatDate(jobOrder.eta)}</Fact>
                   <Fact label={t('board.etd')}>{formatDate(jobOrder.etd)}</Fact>
@@ -529,16 +718,6 @@ export default function JobOrderDetailPage() {
                   </form>
                 )}
               </section>
-            </TabsContent>
-
-            {/* Tab 2: Job Sheet */}
-            <TabsContent value="sheet">
-              <JobSheetPanel jobOrder={jobOrder} />
-            </TabsContent>
-
-            {/* Tab 3: Invoices & Billing */}
-            <TabsContent value="billing">
-              <JobOrderBillingCard jobOrder={jobOrder} />
             </TabsContent>
           </Tabs>
 

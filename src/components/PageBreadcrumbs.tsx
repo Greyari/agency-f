@@ -71,7 +71,7 @@ export default function PageBreadcrumbs({ items, className }: PageBreadcrumbsPro
                   <BreadcrumbLink asChild>
                     <Link
                       to={item.to}
-                      className="max-w-[200px] truncate text-muted-foreground transition-colors hover:text-gold-text sm:max-w-[280px]"
+                      className="max-w-[200px] truncate text-muted-foreground transition-colors hover:text-foreground sm:max-w-[280px]"
                     >
                       {item.label}
                     </Link>

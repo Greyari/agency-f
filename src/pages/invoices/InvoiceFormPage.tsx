@@ -606,7 +606,7 @@ function InvoiceFormInner({
                   {t('invoices.builder.noItems')}{' '}
                   <Link
                     to={`/job-orders/${jobId}`}
-                    className="font-medium text-gold-text underline-offset-2 hover:underline"
+                    className="font-medium text-foreground underline-offset-2 hover:underline"
                   >
                     {t('invoices.builder.openJobOrder')}
                   </Link>

@@ -2,41 +2,39 @@
  * ============================================================================
  * @file appOverview.ts
  * @description Konfigurasi terpusat halaman "Panduan Aplikasi" (`AppGuidePage.tsx`),
- *              berisi pengelompokan modul PT. AST Port Agency, langkah panduan
- *              operasional, diagram alur tahapan, dan tips penggunaan aplikasi.
+ *              berisi pengelompokan modul PT. AST Port Agency (Option B: berpusat
+ *              pada Kapal & Penagihan Langsung), langkah panduan operasional,
+ *              diagram alur tahapan, dan tips penggunaan aplikasi.
  *
  * ALUR KERJA (OVERVIEW CONFIG STRUCTURE):
- * 1. Menyediakan helper `pickText(text, isId)` untuk teks dwibahasa EN/ID
- *    tanpa mengubah kamus `src/i18n/*.json`.
- * 2. Memetakan rute aplikasi ke kapabilitas RBAC via `canAccessGuidePath()` agar
- *    kartu panduan otomatis menampilkan status "Dapat Diakses" / "Terkunci".
+ * 1. Menyediakan helper `pickText(text, isId)` untuk teks dwibahasa EN/ID.
+ * 2. Memetakan rute aplikasi ke kapabilitas RBAC via `canAccessGuidePath()`.
  * 3. Mendefinisikan `APP_OVERVIEW_GROUPS`, `APP_OVERVIEW_FLOWS`, dan
- *    `APP_OVERVIEW_GENERAL_TIPS` untuk seluruh modul Agency.
+ *    `APP_OVERVIEW_GENERAL_TIPS` sesuai alur kerja Phase 5.
  * ============================================================================
  */
 
 import type { LucideIcon } from 'lucide-react'
 import {
   Anchor,
-  BarChart3,
   BookOpen,
   Building,
   Calculator,
   FileCheck2,
   FileSpreadsheet,
-  Globe,
   HelpCircle,
   Landmark,
   LayoutDashboard,
   Moon,
+  Network,
   ReceiptText,
   ScrollText,
   ShieldCheck,
   Ship,
   Tags,
-  TrendingUp,
   UserCog,
   UserRound,
+  Users,
 } from 'lucide-react'
 import { can } from '@/store/auth'
 import type { AuthUser, Role } from '@/types'
@@ -121,13 +119,12 @@ const PATH_CAPABILITY_MAP: Record<string, string | undefined> = {
   '/dashboard': undefined,
   '/guide': undefined,
   '/job-orders': undefined,
+  '/billing-canvas': undefined,
   '/job-orders/new': 'joborders.manage',
+  '/reference/vessels': undefined,
   '/clients': undefined,
   '/invoices': undefined,
   '/invoices/new': 'invoices.manage',
-  '/reports/revenue': 'reports.view',
-  '/dashboard/executive': 'reports.view',
-  '/reference/vessels': undefined,
   '/reference/service-items': undefined,
   '/reference/invoice-line-categories': undefined,
   '/settings/billing': 'settings.billing',
@@ -160,8 +157,8 @@ export const APP_OVERVIEW_GROUPS: OverviewGroupConfig[] = [
     id: 'overview',
     title: { en: 'Overview & Orientation', id: 'Ringkasan & Orientasi' },
     description: {
-      en: 'Real-time operational snapshots and interactive application guides.',
-      id: 'Ringkasan operasional real-time dan panduan interaktif penggunaan aplikasi.',
+      en: 'Lean operational snapshots and interactive application guides.',
+      id: 'Ringkasan operasional harian dan panduan interaktif penggunaan aplikasi.',
     },
     pages: [
       {
@@ -170,13 +167,13 @@ export const APP_OVERVIEW_GROUPS: OverviewGroupConfig[] = [
         icon: LayoutDashboard,
         title: { en: 'Operational Dashboard', id: 'Dasbor Operasional' },
         purpose: {
-          en: 'Monitor active enquiries, attending vessels, monthly departures, uninvoiced calls, and unpaid final invoices.',
-          id: 'Memantau enquiry terbuka, kapal yang sedang dilayani, keberangkatan bulan ini, job order belum ditagih, dan invoice belum lunas.',
+          en: 'Monitor open enquiries, appointed calls, vessels attending, monthly departures, uninvoiced calls, and unpaid bills.',
+          id: 'Memantau enquiry terbuka, panggilan appointed, kapal sedang dilayani, keberangkatan bulan ini, dan tagihan belum lunas.',
         },
         features: [
-          { en: '4 Bento KPI cards with quick navigation', id: '4 kartu KPI Bento dengan navigasi cepat' },
-          { en: '7-day pipeline pill chart & billing readiness gauge', id: 'Grafik pipeline 7 hari & indikator kesiapan tagihan' },
-          { en: 'Priority job orders watchlist table', id: 'Tabel pantauan prioritas job order' },
+          { en: 'Operational KPI cards covering enquiry -> appointed -> ongoing -> departed', id: 'Kartu KPI operasional enquiry -> appointed -> ongoing -> departed' },
+          { en: '7-day vessel call pipeline & billing readiness gauge', id: 'Pipeline panggilan 7 hari & indikator kesiapan tagihan' },
+          { en: 'Priority vessel calls watchlist table', id: 'Tabel pantauan prioritas panggilan kapal' },
         ],
         roles: ['Admin', 'Ops', 'Finance', 'PR'],
       },
@@ -186,8 +183,8 @@ export const APP_OVERVIEW_GROUPS: OverviewGroupConfig[] = [
         icon: HelpCircle,
         title: { en: 'App Guide & Interactive Tours', id: 'Panduan Aplikasi & Tur Interaktif' },
         purpose: {
-          en: 'Practice Agency workflows in a safe training simulator, explore Mermaid architecture diagrams, and launch guided tours.',
-          id: 'Berlatih alur kerja Agency di simulator aman, melihat diagram proses bisnis Mermaid, dan menjalankan tur terpandu.',
+          en: 'Practice Vessel Call, 1-Screen Live Billing Sheet, Crew Roster, and Installment workflows in a safe training simulator.',
+          id: 'Berlatih alur Panggilan Kapal, Live Billing Sheet 1-Layar, Daftar Kru, dan Pembayaran Bertahap di simulator aman.',
         },
         features: [
           { en: 'Interactive 3-tab training simulator', id: 'Simulator latihan interaktif 3 tab' },
@@ -200,10 +197,10 @@ export const APP_OVERVIEW_GROUPS: OverviewGroupConfig[] = [
   },
   {
     id: 'operations',
-    title: { en: 'Port Agency Operations', id: 'Operasional Keagenan Pelabuhan' },
+    title: { en: 'Operations & Live Billing Sheet', id: 'Operasional & Live Billing Sheet' },
     description: {
-      en: 'Manage vessel calls (single or tug+barge pairs), follow-ups, job sheets, and client principals.',
-      id: 'Mengelola job order kedatangan kapal (tunggal atau tug+barge), tindak lanjut, job sheet, dan data klien/principal.',
+      en: 'Manage vessel calls (1 Vessel or 2-Vessel Tug+Barge), crew rosters, reorderable billing rows with yellow revision diff, and attachments.',
+      id: 'Mengelola panggilan kapal (1 Kapal atau 2 Kapal Tug+Barge), daftar kru, baris tagihan urut ulang dengan sorotan revisi kuning, dan lampiran.',
     },
     badge: { en: 'Core Ops', id: 'Inti Operasional' },
     pages: [
@@ -211,86 +208,121 @@ export const APP_OVERVIEW_GROUPS: OverviewGroupConfig[] = [
         id: 'job-orders',
         path: '/job-orders',
         icon: Anchor,
-        title: { en: 'Job Orders Board', id: 'Daftar Job Order' },
+        title: { en: 'Vessel Calls (Job Orders)', id: 'Kunjungan Kapal (Job Order)' },
         purpose: {
-          en: 'Track every vessel call from enquiry through ongoing attendance, departure, and billing status.',
-          id: 'Melacak setiap panggilan kapal mulai dari enquiry, pelayanan aktif, keberangkatan, hingga status penagihan.',
+          en: 'Track vessel calls across Enquiry -> Appointed -> Ongoing -> Departed and manage the 1-Screen Live Billing Sheet.',
+          id: 'Melacak kunjungan kapal melalui Enquiry -> Appointed -> Ongoing -> Departed dan mengelola Live Billing Sheet 1-Layar.',
         },
         features: [
-          { en: 'Filter by status (Enquiry, Ongoing, Departed, Lost)', id: 'Filter status (Enquiry, Ongoing, Departed, Lost)' },
-          { en: 'Tabbed detail workspace: Overview, Job Sheet, Billing', id: 'Ruang kerja detail 3 tab: Ringkasan, Job Sheet, Penagihan' },
-          { en: 'Dedicated full-page Job Order & Job Sheet Item forms', id: 'Halaman form penuh untuk Job Order & Item Job Sheet' },
+          { en: '1-click Mark Appointed + Ongoing / Departed transitions', id: 'Tombol 1-klik Mark Appointed + transisi Ongoing / Departed' },
+          { en: '1-Screen Live Billing Sheet: reorder rows, GR (Gross Ton) formulas, yellow revision diff, & Sync Revision', id: 'Live Billing Sheet 1-Layar: urutkan baris, rumus GR (Gross Ton), sorotan kuning revisi, & Sinkron Revisi' },
+          { en: 'Call Crew Roster + multi-select crew batch line generator & attachment previewer', id: 'Daftar Kru Panggilan + tambah baris massal per kru & pratinjau lampiran' },
         ],
         roles: ['Admin', 'Ops', 'Finance', 'PR'],
         guides: [
           {
             id: 'create-jo-guide',
             icon: Anchor,
-            title: { en: 'Create a Tug + Barge Job Order', id: 'Membuat Job Order Tug + Barge' },
+            title: { en: 'Create a 1-Vessel or Tug + Barge Call', id: 'Membuat Panggilan 1 Kapal atau Tug + Barge' },
             steps: [
-              { en: 'Open Job Orders and click New Job Order to open the full form page.', id: 'Buka menu Job Order lalu klik Job Order Baru untuk membuka halaman form.' },
-              { en: 'Select the Primary Vessel (Tug) and optionally Secondary Vessel (Towed Barge).', id: 'Pilih Kapal Utama (Tug) dan opsional Kapal Sekunder (Tongkang/Barge).' },
-              { en: 'Pick Call Type (In, Out, In & Out, Shifting) and review the auto-composed Subject.', id: 'Pilih Tipe Kunjungan (In, Out, In & Out, Shifting) dan periksa Subject otomatis.' },
-              { en: 'Assign Client, ETA/ETD schedule, Marketing/Ops PIC, and Currency, then save.', id: 'Tentukan Klien, jadwal ETA/ETD, PIC Marketing/Ops, dan Mata Uang lalu simpan.' },
+              { en: 'Open Vessel Calls and click New Call to open the dedicated form.', id: 'Buka Kunjungan Kapal lalu klik Panggilan Baru.' },
+              { en: 'Choose [ 1 Vessel ] or [ 2 Vessels (Tug + Barge) ] — combined GR (Gross Ton) computes automatically.', id: 'Pilih mode [ 1 Kapal ] atau [ 2 Kapal (Tug + Barge) ] — total GR (Gross Ton) dihitung otomatis.' },
+              { en: 'Picking a Vessel auto-fills Companies (Bill To) To & Attn from its default company (still editable per call).', id: 'Memilih Kapal otomatis mengisi Companies (Bill To) To & Attn dari perusahaan default kapal.' },
+              { en: 'Advance the call to Appointed with 1 click once AST is nominated, then build the Live Billing Sheet.', id: 'Ubah status ke Appointed dengan 1 klik setelah AST ditunjuk, lalu susun Live Billing Sheet.' },
             ],
-            tip: {
-              en: 'Currency locks once the first job sheet item or invoice is added to keep calculations consistent.',
-              id: 'Mata uang terkunci setelah item job sheet atau invoice pertama dibuat agar perhitungan konsisten.',
-            },
           },
           {
-            id: 'jobsheet-pricing-guide',
+            id: 'live-sheet-guide',
             icon: Calculator,
-            title: { en: 'Add Maritime Tariff & FX Job Sheet Items', id: 'Menambah Item Tarif Maritim & Kurs Asing' },
+            title: { en: '1-Screen Live Billing Sheet, Crew Batch & Yellow Diff', id: 'Live Billing Sheet 1-Layar, Batch Kru & Sorotan Kuning' },
             steps: [
-              { en: 'Open a Job Order, switch to the Job Sheet tab, and click Add Item.', id: 'Buka detail Job Order, pilih tab Job Sheet, lalu klik Tambah Item.' },
-              { en: 'Pick a catalog service item (e.g. PILOTAGE, PORT-DUES, ESCORT-TUG, or Hotels).', id: 'Pilih item layanan katalog (mis. PILOTAGE, PORT-DUES, ESCORT-TUG, atau Hotel).' },
-              { en: 'For formula items, adjust days/trips/hours/dock days excluded and review the live formula preview.', id: 'Untuk item formula, isi hari/trip/jam/pengecualian dok dan periksa pratinjau rumus langsung.' },
-              { en: 'For foreign currency costs, enter Cost Currency, Original Cost, Exchange Rate, and Handling Fee Mode (Inline vs Separate Line).', id: 'Untuk biaya mata uang asing, isi Mata Uang Biaya, Biaya Asli, Kurs, dan Mode Handling Fee (Inline / Baris Terpisah).' },
+              { en: 'Record crew once in the Crew Roster tab, then use Crew Quick-Add in Live Billing Sheet to generate rows for multiple crew at once.', id: 'Catat kru sekali di tab Daftar Kru, lalu gunakan Tambah Cepat Kru di Live Billing Sheet untuk membuat banyak baris sekaligus.' },
+              { en: 'Use Move Up/Down arrows to set exact PDF row order (sort_order).', id: 'Gunakan tombol panah Naik/Turun untuk mengatur urutan baris PDF (sort_order).' },
+              { en: 'Rows added or edited since the last issued revision appear highlighted in yellow on web UI only.', id: 'Baris baru atau yang diubah sejak revisi terbit terakhir otomatis disorot kuning di web saja.' },
+              { en: 'Click Sync & Save Revision to create or update the draft invoice and download the AST PDF.', id: 'Klik Sinkron & Simpan Revisi untuk membuat/memperbarui draf invoice dan mengunduh PDF AST.' },
             ],
           },
         ],
+      },
+      {
+        id: 'billing-canvas',
+        path: '/billing-canvas',
+        icon: Network,
+        title: { en: 'Billing Canvas Workspace', id: 'Ruang Kerja Kanvas Tagihan' },
+        purpose: {
+          en: 'Infinite React Flow canvas connecting Master Vessel & FX Rate, ordered Excel-like billing blocks, interactive formula chips (multiplier %, deductions), and linked invoice revisions.',
+          id: 'Kanvas tak terbatas React Flow yang menghubungkan Node Kapal & Kurs, blok tagihan interaktif bergaya Excel, chip rumus (pengali %, potongan), serta rantai revisi invoice.',
+        },
+        features: [
+          { en: 'Right-click canvas to add any of the 5 AST billing block nodes', id: 'Klik kanan kanvas untuk menambah 5 jenis blok tagihan AST' },
+          { en: 'Inline cell editing, multiplier_pct (100%), & AST Print/PDF preview modal', id: 'Edit sel langsung, pengali multiplier_pct (100%), & modal pratinjau cetak AST' },
+        ],
+        roles: ['Admin', 'Ops', 'Finance', 'PR'],
       },
       {
         id: 'job-orders-new',
         path: '/job-orders/new',
         icon: Ship,
-        title: { en: 'New Job Order Form', id: 'Form Job Order Baru' },
+        title: { en: 'New Vessel Call Form', id: 'Form Panggilan Kapal Baru' },
         purpose: {
-          en: 'Spacious multi-section page for registering a new vessel call with tug/barge pairing and schedule details.',
-          id: 'Halaman form terstruktur untuk mendaftarkan panggilan kapal baru lengkap dengan pasangan tug/barge dan jadwal.',
+          en: 'Dedicated page with 1-Vessel vs 2-Vessel (Tug + Barge) switcher, GR (Gross Ton) preview, and auto-filled Bill To company.',
+          id: 'Halaman form khusus dengan pemilih 1 Kapal vs 2 Kapal (Tug + Barge), pratinjau GR (Gross Ton), dan pengisian otomatis Bill To.',
         },
         features: [
-          { en: '5 clean form sections with unsaved-changes protection', id: '5 bagian form rapi dengan pelindung perubahan belum disimpan' },
-          { en: 'Auto-composed editable Subject line for PDF invoices', id: 'Baris Subject otomatis & dapat diedit untuk PDF invoice' },
+          { en: 'Auto-populates To & Attn from Vessel default_client_id', id: 'Mengisi To & Attn otomatis dari default_client_id Kapal' },
+          { en: 'Auto-composed editable PDF Subject line', id: 'Baris Subject PDF otomatis & dapat disesuaikan' },
         ],
         roles: ['Admin', 'Ops'],
         requiredCapability: 'joborders.manage',
+      },
+    ],
+  },
+  {
+    id: 'fleet-companies',
+    title: { en: 'Fleet & Companies (Bill To)', id: 'Armada & Perusahaan (Bill To)' },
+    description: {
+      en: 'Manage Vessels linked to default Bill To companies and inspect complete Visit & Invoice History per vessel.',
+      id: 'Mengelola Kapal yang terhubung ke perusahaan Bill To default serta meninjau Riwayat Kunjungan & Invoice per kapal.',
+    },
+    pages: [
+      {
+        id: 'vessels',
+        path: '/reference/vessels',
+        icon: Ship,
+        title: { en: 'Vessels & Visit History', id: 'Kapal & Riwayat Kunjungan' },
+        purpose: {
+          en: 'Store vessel GR (Gross Ton), LOA, Foreign/Domestic trade type, default Bill To company, and open full call/invoice history.',
+          id: 'Menyimpan GR (Gross Ton), LOA, tipe Foreign/Domestic, perusahaan Bill To default, serta membuka riwayat kunjungan & invoice kapal.',
+        },
+        features: [
+          { en: 'Links each Vessel to default_client_id (Companies Bill To)', id: 'Menghubungkan tiap Kapal ke default_client_id (Pemilik / Bill To)' },
+          { en: 'Click any Vessel to open VesselDetailPage (/reference/vessels/:id)', id: 'Klik nama Kapal untuk membuka riwayat lengkap (/reference/vessels/:id)' },
+        ],
+        roles: ['Admin', 'Ops', 'Finance', 'PR'],
       },
       {
         id: 'clients',
         path: '/clients',
         icon: Building,
-        title: { en: 'Clients & Principals', id: 'Klien & Principal' },
+        title: { en: 'Companies (Bill To)', id: 'Pemilik / Bill To (Perusahaan)' },
         purpose: {
-          en: 'Maintain shipping principals, billing addresses, payment terms, fax/website contacts, and default discount percentages.',
-          id: 'Mengelola data principal pelayaran, alamat penagihan, termin pembayaran, kontak fax/website, dan diskon bawaan.',
+          en: 'Maintain shipping owners/principals used to auto-fill To & Attn on Vessels and Vessel Calls.',
+          id: 'Mengelola data pemilik kapal/principal yang otomatis mengisi To & Attn pada Kapal dan Panggilan Kapal.',
         },
         features: [
-          { en: 'Default currency & payment terms per client', id: 'Mata uang & termin pembayaran bawaan per klien' },
-          { en: 'Default discount % applied automatically on quotes', id: 'Persentase diskon bawaan diterapkan otomatis saat kuotasi' },
-          { en: 'Slide-over detail drawer for fast inspection', id: 'Laci detail samping untuk inspeksi cepat' },
+          { en: 'Default currency, payment terms, & default discount %', id: 'Mata uang bawaan, termin pembayaran, & diskon bawaan %' },
+          { en: 'Existing issued invoices remain protected by issue_snapshot', id: 'Invoice terbit sebelumnya tetap aman terlindungi oleh issue_snapshot' },
         ],
         roles: ['Admin', 'Ops', 'Finance', 'PR'],
       },
     ],
   },
   {
-    id: 'billing-finance',
-    title: { en: 'Billing, Proforma & Reports', id: 'Penagihan, Proforma & Laporan' },
+    id: 'billing-tariffs',
+    title: { en: 'Billing, Installments & Tariff Menu', id: 'Penagihan, Cicilan & Daftar Tarif' },
     description: {
-      en: 'Issue Proforma and Final AST invoices, deduct advances, and analyze revenue & net profit.',
-      id: 'Menerbitkan Proforma dan Invoice Final AST, memotong uang muka, serta menganalisis pendapatan dan laba bersih.',
+      en: 'Issue Proforma/Final invoices, record flexible installment payments, and maintain the 3-section Quotation Tariff Menu.',
+      id: 'Menerbitkan Proforma/Invoice Final, mencatat pembayaran bertahap fleksibel, dan mengelola Daftar Tarif 3 Bagian Kuotasi.',
     },
     badge: { en: 'Finance', id: 'Keuangan' },
     pages: [
@@ -300,128 +332,41 @@ export const APP_OVERVIEW_GROUPS: OverviewGroupConfig[] = [
         icon: ReceiptText,
         title: { en: 'Invoices & Proforma', id: 'Invoice & Proforma' },
         purpose: {
-          en: 'Manage Proforma, Pre-Departure, and Additional invoices through Draft, Sent, Paid, Void, and Revised states.',
-          id: 'Mengelola Proforma, Pre-Departure, dan Additional invoice melalui status Draf, Terkirim, Lunas, Batal, dan Revisi.',
+          en: 'Manage Proforma, Pre-Departure, and Additional invoices, and record flexible installment payments.',
+          id: 'Mengelola Proforma, Pre-Departure, dan Additional invoice serta mencatat pembayaran bertahap.',
         },
         features: [
-          { en: 'Proforma invoices omit AST.INV numbering & revenue lock', id: 'Proforma tidak memakai nomor AST.INV & tidak mengunci pendapatan' },
-          { en: 'Advance / Proforma deduction subtracted on Final invoices', id: 'Pemotongan Uang Muka / Proforma otomatis pada Invoice Final' },
-          { en: 'AST PDF export with repeating letterhead & amount in words', id: 'Unduh PDF format AST lengkap dengan kop berulang & terbilang' },
+          { en: 'Installment Payments Ledger (50%/50% DP or 3+ custom installments)', id: 'Buku Besar Pembayaran Bertahap (DP 50%/50% atau 3+ termin)' },
+          { en: 'Auto-computed Paid Amount, Balance Due, & auto Paid status', id: 'Hitung otomatis Terbayar, Sisa Tagihan, & status Lunas' },
+          { en: 'AST PDF prints Paid / Balance Due only when partial payments exist', id: 'PDF AST mencetak Terbayar / Sisa Tagihan saat ada pembayaran parsial' },
         ],
         roles: ['Admin', 'Ops', 'Finance', 'PR'],
         guides: [
           {
-            id: 'proforma-to-final-guide',
+            id: 'installment-guide',
             icon: FileCheck2,
-            title: { en: 'Proforma to Final Invoice with Advance Deduction', id: 'Alur Proforma ke Invoice Final dengan Potongan Uang Muka' },
+            title: { en: 'Record Flexible Installment Payments', id: 'Mencatat Pembayaran Bertahap Fleksibel' },
             steps: [
-              { en: 'Click New Invoice and choose Type = Proforma to estimate upfront fees (e.g. 50% deposit).', id: 'Klik Invoice Baru lalu pilih Tipe = Proforma untuk estimasi tagihan awal (mis. deposit 50%).' },
-              { en: 'Issue the Proforma — it prints PROFORMA INVOICE without burning an AST.INV sequence number.', id: 'Terbitkan Proforma — PDF mencetak PROFORMA INVOICE tanpa memakai nomor urut AST.INV.' },
-              { en: 'Once the vessel departs, create a Final invoice (Pre-Departure or Additional) and select the Proforma under Less: Advance / Proforma.', id: 'Setelah kapal berangkat, buat Invoice Final dan pilih Proforma tersebut pada bagian Potongan Uang Muka / Proforma.' },
-              { en: 'Review Subtotal, Less Advance, and GRAND TOTAL in the sticky summary card, then save and issue.', id: 'Periksa Subtotal, Potongan, dan GRAND TOTAL pada kartu ringkasan, lalu simpan dan terbitkan.' },
+              { en: 'Open any issued invoice (Sent) and locate the Installment Payments Ledger card.', id: 'Buka invoice berstatus Terkirim lalu lihat kartu Pembayaran Bertahap.' },
+              { en: 'Click + Record Payment (50% DP helper or custom amount), pick bank account & reference.', id: 'Klik + Catat Pembayaran (bantuan DP 50% atau nominal bebas), pilih rekening & referensi.' },
+              { en: 'Repeat for 2nd or 3rd+ installments — Paid Amount and Balance Due update automatically.', id: 'Ulangi untuk termin ke-2 atau ke-3+ — Terbayar dan Sisa Tagihan terbarui otomatis.' },
+              { en: 'When Balance Due reaches 0, the invoice automatically transitions to Paid.', id: 'Ketika Sisa Tagihan mencapai 0, invoice otomatis berstatus Lunas (Paid).' },
             ],
           },
         ],
       },
       {
-        id: 'invoices-new',
-        path: '/invoices/new',
-        icon: FileSpreadsheet,
-        title: { en: 'Invoice Builder Page', id: 'Halaman Pembuat Invoice' },
-        purpose: {
-          en: 'Two-column invoice builder with job sheet item selection, custom discount lines, proforma deduction, and live summary.',
-          id: 'Halaman pembuat invoice dua kolom dengan pilihan item job sheet, baris diskon, potongan proforma, dan ringkasan langsung.',
-        },
-        features: [
-          { en: 'Sticky live Subtotal / Less Advance / GRAND TOTAL summary', id: 'Kartu ringkasan sticky Subtotal / Potongan / GRAND TOTAL' },
-          { en: 'Auto-splits separate_line handling fee items cleanly', id: 'Memecah item handling fee baris terpisah secara otomatis' },
-        ],
-        roles: ['Admin', 'Finance'],
-        requiredCapability: 'invoices.manage',
-      },
-      {
-        id: 'revenue-report',
-        path: '/reports/revenue',
-        icon: BarChart3,
-        title: { en: 'Revenue & Profit Reports', id: 'Laporan Pendapatan & Laba' },
-        purpose: {
-          en: 'Analyze billed revenue, paid collections, costs, and profit margins by client and service category (excluding Proforma).',
-          id: 'Menganalisis pendapatan tertagih, pembayaran lunas, biaya, dan margin laba per klien serta kategori (tidak termasuk Proforma).',
-        },
-        features: [
-          { en: 'Multi-currency breakdown (USD, SGD, IDR)', id: 'Rincian multi-mata uang (USD, SGD, IDR)' },
-          { en: 'Cost & profit columns gated by costs.view capability', id: 'Kolom biaya & laba dilindungi izin costs.view' },
-        ],
-        roles: ['Admin', 'Finance'],
-        requiredCapability: 'reports.view',
-      },
-      {
-        id: 'executive-dashboard',
-        path: '/dashboard/executive',
-        icon: TrendingUp,
-        title: { en: 'Executive Dashboard', id: 'Dasbor Eksekutif' },
-        purpose: {
-          en: 'High-level management view of active job orders, unpaid final invoices, and monthly profit trends.',
-          id: 'Tampilan manajemen tingkat atas untuk job order aktif, invoice belum lunas, dan tren laba bulanan.',
-        },
-        features: [
-          { en: 'Per-currency monthly profit trend charts', id: 'Grafik tren laba bulanan per mata uang' },
-          { en: 'Excludes draft & proforma invoices from unpaid totals', id: 'Mengecualikan draf & proforma dari total belum lunas' },
-        ],
-        roles: ['Admin', 'Finance'],
-        requiredCapability: 'reports.view',
-      },
-    ],
-  },
-  {
-    id: 'reference-data',
-    title: { en: 'Reference Data & Quotation Tariff', id: 'Data Referensi & Tarif Kuotasi' },
-    description: {
-      en: 'Manage registered vessels, maritime service catalog, dated client contracts, and official Quotation PDF.',
-      id: 'Mengelola daftar kapal, katalog layanan maritim, kontrak harga bertanggal per klien, dan PDF Kuotasi resmi.',
-    },
-    pages: [
-      {
-        id: 'vessels',
-        path: '/reference/vessels',
-        icon: Ship,
-        title: { en: 'Vessels Registry', id: 'Master Kapal' },
-        purpose: {
-          en: 'Maintain vessel flag, GRT display text, numeric GRT (for maritime tariff formulas), LOA meters, and Foreign/Domestic trade type.',
-          id: 'Menyimpan bendera kapal, teks GRT, GRT numerik (untuk rumus tarif maritim), panjang LOA, dan tipe pelayaran Foreign/Domestic.',
-        },
-        features: [
-          { en: 'Auto-parses grt_numeric from numeric GRT inputs', id: 'Membaca grt_numeric otomatis dari input GRT' },
-          { en: 'Foreign vs Domestic trade_type drives BP Batam tug tariffs', id: 'Tipe Foreign vs Domestic menentukan tarif tug BP Batam' },
-        ],
-        roles: ['Admin', 'Ops', 'Finance', 'PR'],
-      },
-      {
         id: 'service-catalog',
         path: '/reference/service-items',
         icon: Tags,
-        title: { en: 'Service Catalog & General Quotation', id: 'Katalog Layanan & Kuotasi Umum' },
+        title: { en: 'Tariff Menu (3 Quotation Sections)', id: 'Daftar Tarif (3 Bagian Kuotasi)' },
         purpose: {
-          en: 'Configure all 7 pricing types (including 4 maritime GRT formulas), manage dated client rates, and download the General Quotation PDF.',
-          id: 'Mengatur 7 tipe tarif (termasuk 4 rumus maritim berbasis GRT), mengelola harga bertanggal klien, dan mengunduh PDF General Quotation.',
+          en: 'Organize service tariffs into Quotation Sections I, II, and III, manage client rates, and download the General Quotation PDF.',
+          id: 'Mengelompokkan tarif ke Bagian I, II, dan III Kuotasi, mengatur tarif klien, dan mengunduh PDF General Quotation.',
         },
         features: [
-          { en: 'Dedicated full-page Pricing Rules view per service item', id: 'Halaman penuh Aturan Harga khusus untuk tiap item layanan' },
-          { en: 'One-click Download General Quotation (PDF)', id: 'Tombol unduh langsung PDF General Quotation resmi' },
-        ],
-        roles: ['Admin', 'Ops', 'Finance', 'PR'],
-      },
-      {
-        id: 'invoice-categories',
-        path: '/reference/invoice-line-categories',
-        icon: ReceiptText,
-        title: { en: 'Invoice Line Categories', id: 'Kategori Baris Invoice' },
-        purpose: {
-          en: 'Standardize billing and reporting groups (Agency Fees, Port & Navigation Dues, Crew Handling, etc.).',
-          id: 'Menyeragamkan kelompok penagihan dan pelaporan (Agency Fees, Port & Navigation Dues, Crew Handling, dll.).',
-        },
-        features: [
-          { en: 'Used across Service Catalog, Job Sheets, and Revenue Reports', id: 'Digunakan di Katalog Layanan, Job Sheet, dan Laporan Pendapatan' },
+          { en: 'Tariff Canvas View & List View organized into Quotation Sections I, II, & III', id: 'Tampilan Kanvas Tarif & Daftar dalam Bagian Kuotasi I, II, & III' },
+          { en: 'Integrated Categories manager tab, multiplier %, & GR (Gross Ton) formula badges', id: 'Tab pengelola Kategori terintegrasi, pengali %, & lencana rumus GR (Gross Ton)' },
         ],
         roles: ['Admin', 'Ops', 'Finance', 'PR'],
       },
@@ -431,8 +376,8 @@ export const APP_OVERVIEW_GROUPS: OverviewGroupConfig[] = [
     id: 'administration',
     title: { en: 'Administration & Security', id: 'Administrasi & Keamanan' },
     description: {
-      en: 'Configure AST company profile & OCBC NISP bank accounts, manage staff accounts, RBAC matrix, and audit logs.',
-      id: 'Mengatur profil perusahaan AST & rekening bank OCBC NISP, mengelola pengguna, matriks izin RBAC, dan jejak audit.',
+      en: 'Configure AST company profile & bank accounts, manage staff accounts, RBAC matrix, and audit logs.',
+      id: 'Mengatur profil perusahaan AST & rekening bank, mengelola pengguna, matriks izin RBAC, dan jejak audit.',
     },
     pages: [
       {
@@ -441,12 +386,11 @@ export const APP_OVERVIEW_GROUPS: OverviewGroupConfig[] = [
         icon: Landmark,
         title: { en: 'Billing & Company Settings', id: 'Pengaturan Penagihan & Perusahaan' },
         purpose: {
-          en: 'Edit AST letterhead details (name, tagline, address, phone, fax, email, website) and remittance bank accounts.',
-          id: 'Mengubah informasi kop surat AST (nama, tagline, alamat, telepon, fax, email, website) dan rekening bank penerima.',
+          en: 'Edit AST letterhead fields (name, tagline, address, phone, fax, email, website) and remittance bank accounts.',
+          id: 'Mengubah kop surat AST (nama, tagline, alamat, telepon, fax, email, website) dan rekening bank penerima.',
         },
         features: [
           { en: 'One active default bank account per currency (USD/SGD/IDR)', id: 'Satu rekening default aktif per mata uang (USD/SGD/IDR)' },
-          { en: 'Bank Location field printed directly on AST PDF invoices', id: 'Kolom Lokasi bank dicetak langsung pada PDF invoice AST' },
         ],
         roles: ['Admin'],
         requiredCapability: 'settings.billing',
@@ -457,12 +401,11 @@ export const APP_OVERVIEW_GROUPS: OverviewGroupConfig[] = [
         icon: UserCog,
         title: { en: 'Users Management', id: 'Manajemen Pengguna' },
         purpose: {
-          en: 'Create staff accounts, run batch actions (activate/deactivate/reset passwords), import CSVs, and inspect active sessions.',
-          id: 'Membuat akun staf, aksi massal (aktifkan/nonaktifkan/reset sandi), impor CSV, dan memantau sesi login aktif.',
+          en: 'Create staff accounts, run batch actions, import CSVs, and inspect active sessions.',
+          id: 'Membuat akun staf, aksi massal, impor CSV, dan memantau sesi login aktif.',
         },
         features: [
           { en: 'Temporary password enforcement on first sign-in', id: 'Kewajiban ganti kata sandi sementara saat login pertama' },
-          { en: 'Per-user session revocation', id: 'Pencabutan sesi aktif per pengguna' },
         ],
         roles: ['Admin'],
         requiredCapability: 'users.manage',
@@ -488,8 +431,8 @@ export const APP_OVERVIEW_GROUPS: OverviewGroupConfig[] = [
         icon: ScrollText,
         title: { en: 'Audit Trail', id: 'Jejak Audit' },
         purpose: {
-          en: 'Review immutable activity logs across authentication, data mutations, exports, and admin changes.',
-          id: 'Meninjau catatan aktivitas menyeluruh untuk autentikasi, perubahan data, ekspor, dan administrasi.',
+          en: 'Review immutable activity logs across authentication, data mutations, and admin changes.',
+          id: 'Meninjau catatan aktivitas menyeluruh untuk autentikasi, perubahan data, dan administrasi.',
         },
         features: [
           { en: 'Before/after field diffs & CSV/PDF audit exports', id: 'Perbandingan nilai lama/baru serta ekspor audit CSV/PDF' },
@@ -521,135 +464,123 @@ export const APP_OVERVIEW_GROUPS: OverviewGroupConfig[] = [
 
 export const APP_OVERVIEW_FLOWS: OverviewFlowConfig[] = [
   {
-    id: 'job-order-lifecycle',
+    id: 'vessel-to-call',
     title: {
-      en: 'Flow 1: Vessel Call & Job Order Lifecycle (Single or Tug + Barge)',
-      id: 'Alur 1: Siklus Panggilan Kapal & Job Order (Tunggal atau Tug + Barge)',
+      en: 'Flow 1: Vessel-Centered Setup -> Appointed Call & Crew Roster',
+      id: 'Alur 1: Master Kapal -> Panggilan Appointed & Daftar Kru',
     },
     tourId: 'tour-ops-flow',
     nodes: [
       {
         id: 'vessels',
         icon: Ship,
-        title: { en: '1. Register Vessels', id: '1. Daftarkan Kapal' },
+        title: { en: '1. Vessel & Default Company', id: '1. Kapal & Perusahaan Default' },
         description: {
-          en: 'Verify GRT numeric, LOA, & Foreign/Domestic trade type.',
-          id: 'Pastikan GRT numerik, LOA, & tipe Foreign/Domestic.',
+          en: 'Set GR (Gross Ton), trade type, & default_client_id on Vessel.',
+          id: 'Atur GR (Gross Ton), tipe pelayaran, & default_client_id.',
         },
         path: '/reference/vessels',
       },
       {
-        id: 'new-jo',
+        id: 'new-call',
         icon: Anchor,
-        title: { en: '2. Create Job Order', id: '2. Buat Job Order' },
+        title: { en: '2. Create & Mark Appointed', id: '2. Buat & Tandai Appointed' },
         description: {
-          en: 'Pair Primary Tug + Towed Barge, set Call Type & Subject.',
-          id: 'Pasangkan Tug + Barge, pilih Call Type & Subject.',
+          en: 'Pick 1 Vessel or 2-Vessel Tug+Barge; To & Attn auto-fill.',
+          id: 'Pilih 1 Kapal atau 2 Kapal Tug+Barge; To & Attn terisi otomatis.',
         },
         path: '/job-orders/new',
         requiredCapability: 'joborders.manage',
       },
       {
-        id: 'jo-board',
-        icon: BookOpen,
-        title: { en: '3. Track & Follow-Up', id: '3. Pantau & Follow-Up' },
+        id: 'crew-roster',
+        icon: Users,
+        title: { en: '3. Record Crew Roster', id: '3. Catat Daftar Kru' },
         description: {
-          en: 'Log operational updates and advance Enquiry -> Ongoing -> Departed.',
-          id: 'Catat tindak lanjut dan ubah status Enquiry -> Ongoing -> Departed.',
+          en: 'Register crew once per call and batch-add crew billing rows.',
+          id: 'Catat kru sekali per kunjungan lalu buat baris tagihan massal.',
+        },
+        path: '/job-orders',
+      },
+    ],
+  },
+  {
+    id: 'live-billing-sync',
+    title: {
+      en: 'Flow 2: 1-Screen Live Billing Sheet -> Yellow Diff -> Sync Revision',
+      id: 'Alur 2: Live Billing Sheet 1-Layar -> Sorotan Kuning -> Sinkron Revisi',
+    },
+    nodes: [
+      {
+        id: 'tariff-menu',
+        icon: Tags,
+        title: { en: '1. 3-Section Tariff Menu', id: '1. Daftar Tarif 3 Bagian' },
+        description: {
+          en: 'Pick rates from Sections I, II, or III with GR (Gross Ton) preview.',
+          id: 'Pilih tarif dari Bagian I, II, atau III dengan rumus GR (Gross Ton).',
+        },
+        path: '/reference/service-items',
+      },
+      {
+        id: 'reorder-diff',
+        icon: Calculator,
+        title: { en: '2. Reorder & Yellow Diff', id: '2. Urutkan & Sorotan Kuning' },
+        description: {
+          en: 'Move rows up/down; added/changed items highlight yellow on web.',
+          id: 'Atur urutan baris; item baru/berubah disorot kuning di web.',
         },
         path: '/job-orders',
       },
       {
-        id: 'invoice-prep',
-        icon: ReceiptText,
-        title: { en: '4. Hand Off to Billing', id: '4. Lanjut ke Penagihan' },
+        id: 'sync-rev',
+        icon: FileSpreadsheet,
+        title: { en: '3. 1-Click Sync & PDF', id: '3. Sinkron 1-Klik & PDF' },
         description: {
-          en: 'Job sheet ready items flow directly into Proforma / Final invoices.',
-          id: 'Item job sheet siap tagih masuk ke Proforma / Invoice Final.',
+          en: 'Sync draft invoice (Rev 1 -> Rev 2 -> Final) & download PDF.',
+          id: 'Sinkron draf invoice (Rev 1 -> Rev 2 -> Final) & unduh PDF.',
         },
         path: '/invoices',
       },
     ],
   },
   {
-    id: 'maritime-pricing',
+    id: 'installments',
     title: {
-      en: 'Flow 2: Maritime Formula Tariffs & Foreign Currency Job Sheet',
-      id: 'Alur 2: Tarif Rumus Maritim & Biaya Mata Uang Asing',
-    },
-    nodes: [
-      {
-        id: 'catalog',
-        icon: Tags,
-        title: { en: '1. Catalog & Rates', id: '1. Katalog & Tarif' },
-        description: {
-          en: 'Configure 7 pricing types, discounts %, & Quotation PDF.',
-          id: 'Atur 7 tipe tarif, diskon %, & unduh PDF Kuotasi.',
-        },
-        path: '/reference/service-items',
-      },
-      {
-        id: 'formula-calc',
-        icon: Calculator,
-        title: { en: '2. Formula Preview', id: '2. Pratinjau Rumus' },
-        description: {
-          en: 'Compute Portdues, Pilotage, VTS, & BP Batam 8-tier Tug fees.',
-          id: 'Hitung Portdues, Pilotage, VTS, & 8-tier Tug BP Batam.',
-        },
-        path: '/job-orders',
-      },
-      {
-        id: 'fx-split',
-        icon: Globe,
-        title: { en: '3. FX Cost & Handling', id: '3. Kurs Asing & Handling' },
-        description: {
-          en: 'Convert IDR receipts to USD & split separate_line handling fees.',
-          id: 'Konversi biaya IDR ke USD & pisahkan baris handling fee.',
-        },
-        path: '/job-orders',
-      },
-    ],
-  },
-  {
-    id: 'proforma-to-final',
-    title: {
-      en: 'Flow 3: Proforma Estimate -> Final Invoice & Advance Deduction',
-      id: 'Alur 3: Estimasi Proforma -> Invoice Final & Potongan Uang Muka',
+      en: 'Flow 3: Proforma, Final Invoice & Flexible Installment Payments',
+      id: 'Alur 3: Proforma, Invoice Final & Pembayaran Bertahap Fleksibel',
     },
     tourId: 'tour-finance-flow',
     nodes: [
       {
         id: 'proforma',
         icon: FileSpreadsheet,
-        title: { en: '1. Issue Proforma', id: '1. Terbitkan Proforma' },
+        title: { en: '1. Issue Proforma / Final', id: '1. Terbitkan Proforma / Final' },
         description: {
-          en: 'Prints PROFORMA INVOICE without AST.INV number or revenue lock.',
-          id: 'Mencetak PROFORMA INVOICE tanpa nomor AST.INV & kunci pendapatan.',
+          en: 'Issue Proforma without AST.INV or Final Invoice with advance cut.',
+          id: 'Terbitkan Proforma tanpa AST.INV atau Final dengan potongan DP.',
         },
         path: '/invoices/new',
         requiredCapability: 'invoices.manage',
       },
       {
-        id: 'final-deduct',
+        id: 'partial-pay',
         icon: FileCheck2,
-        title: { en: '2. Final w/ Less Advance', id: '2. Final + Potong Proforma' },
+        title: { en: '2. Record Installments', id: '2. Catat Cicilan / DP' },
         description: {
-          en: 'Link Proforma or enter advance_deduction -> GRAND TOTAL net.',
-          id: 'Tautkan Proforma / isi uang muka -> hitung GRAND TOTAL bersih.',
+          en: 'Log 50%/50% DP or 3+ partial payments; PDF shows Balance Due.',
+          id: 'Catat DP 50%/50% atau 3+ cicilan; PDF menampilkan Sisa Tagihan.',
         },
-        path: '/invoices/new',
-        requiredCapability: 'invoices.manage',
+        path: '/invoices',
       },
       {
-        id: 'revenue',
-        icon: BarChart3,
-        title: { en: '3. Mark Paid & Report', id: '3. Lunas & Laporan' },
+        id: 'auto-paid',
+        icon: BookOpen,
+        title: { en: '3. Auto-Paid & Vessel History', id: '3. Lunas Otomatis & Riwayat' },
         description: {
-          en: 'Final paid invoices feed Executive Dashboard & Revenue Reports.',
-          id: 'Invoice Final lunas masuk ke Dasbor Eksekutif & Laporan Pendapatan.',
+          en: 'Invoice turns Paid at zero balance & appears in Vessel History.',
+          id: 'Invoice otomatis Lunas saat saldo 0 & tercatat di Riwayat Kapal.',
         },
-        path: '/reports/revenue',
-        requiredCapability: 'reports.view',
+        path: '/reference/vessels',
       },
     ],
   },
@@ -661,39 +592,39 @@ export const APP_OVERVIEW_FLOWS: OverviewFlowConfig[] = [
 
 export const APP_OVERVIEW_GENERAL_TIPS: OverviewGeneralTip[] = [
   {
-    id: 'tip-bilingual',
-    icon: Globe,
-    title: { en: 'Instant EN / ID Language Switch', id: 'Ganti Bahasa EN / ID Seketika' },
+    id: 'tip-vessel-autofill',
+    icon: Ship,
+    title: { en: 'Vessel-to-Company Auto-Fill', id: 'Isi Otomatis dari Kapal' },
     description: {
-      en: 'Switch between English and Bahasa Indonesia in the top header bar anytime — labels, simulator, and Mermaid flowcharts follow automatically.',
-      id: 'Ganti antara Bahasa Inggris dan Indonesia di header atas kapan saja — label, simulator, dan diagram Mermaid ikut menyesuaikan.',
+      en: 'Assign a default company on each Vessel once so every new call auto-fills To & Attn while keeping past issued invoices frozen via snapshot.',
+      id: 'Tetapkan perusahaan default pada Kapal sekali saja agar setiap panggilan baru mengisi To & Attn otomatis tanpa mengubah invoice lama.',
     },
   },
   {
-    id: 'tip-theme',
-    icon: Moon,
-    title: { en: 'Light & Dark Mode Persistence', id: 'Mode Terang & Gelap Tersimpan' },
+    id: 'tip-yellow-diff',
+    icon: Calculator,
+    title: { en: 'Web-Only Yellow Revision Highlight', id: 'Sorotan Kuning Khusus Web' },
     description: {
-      en: 'Toggle Light and Dark themes in the header; your choice is saved locally so night-shift port operations stay comfortable.',
-      id: 'Ubah mode Terang dan Gelap di header; pilihan Anda tersimpan otomatis agar operasional malam tetap nyaman di mata.',
+      en: 'Rows added or edited since the last issued revision highlight yellow in the Live Billing Sheet for quick review, while PDF exports remain clean B&W.',
+      id: 'Baris baru/berubah sejak revisi terbit terakhir disorot kuning di web untuk pengecekan cepat, sedangkan PDF tetap bersih hitam-putih.',
     },
   },
   {
-    id: 'tip-proforma',
+    id: 'tip-installments',
     icon: ReceiptText,
-    title: { en: 'Proforma Safety Guard', id: 'Keamanan Proforma Invoice' },
+    title: { en: 'Flexible Installment Tracking', id: 'Pelacakan Cicilan Fleksibel' },
     description: {
-      en: 'Proforma invoices never consume AST.INV sequence numbers, never lock job sheet items from final billing, and never inflate recognized revenue.',
-      id: 'Proforma invoice tidak memakai nomor urut AST.INV, tidak mengunci item job sheet, dan tidak masuk laporan pendapatan resmi.',
+      en: 'Record 50% DP, 2nd payment, or 3+ custom installments on any Sent invoice — Paid Amount, Balance Due, and Paid status update automatically.',
+      id: 'Catat DP 50%, pembayaran ke-2, atau 3+ termin bebas pada invoice Terkirim — Terbayar, Sisa Tagihan, dan status Lunas otomatis.',
     },
   },
   {
-    id: 'tip-quotation',
-    icon: Tags,
-    title: { en: 'Live General Quotation PDF', id: 'PDF General Quotation Langsung' },
+    id: 'tip-monochrome-theme',
+    icon: Moon,
+    title: { en: 'Monochrome Light & Dark Mode', id: 'Mode Monokrom Terang & Gelap' },
     description: {
-      en: 'Open Service Catalog to download an up-to-date PT. AST General Quotation PDF reflecting your current catalog rates and BP Batam tug tiers.',
-      id: 'Buka Katalog Layanan untuk mengunduh PDF General Quotation PT. AST terbaru sesuai tarif katalog dan tabel tug BP Batam terkini.',
+      en: 'Switch between crisp Light and Dark themes plus EN/ID languages anytime from the top header bar.',
+      id: 'Ubah tema monokrom Terang dan Gelap serta bahasa EN/ID kapan saja melalui header atas.',
     },
   },
 ]

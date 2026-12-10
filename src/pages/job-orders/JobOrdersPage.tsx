@@ -2,7 +2,7 @@
  * ============================================================================
  * @file JobOrdersPage.tsx
  * @description Halaman papan operasional Job Order dengan `<PageHeader>`,
- *              tab status lifecycle (`enquiry`, `ongoing`, `departed`, `lost`),
+ *              tab status lifecycle (`enquiry`, `appointed`, `ongoing`, `departed`, `lost`),
  *              pencarian, tabel responsif (`<ResponsiveTable>`), dan navigasi ke
  *              halaman form penuh (`/job-orders/new`, `/job-orders/:id/edit`) serta
  *              detail terstruktur (`/job-orders/:id`).
@@ -299,6 +299,7 @@ export default function JobOrdersPage() {
         >
           <TabsList className="w-full overflow-x-auto sm:w-auto">
             <TabsTrigger value="enquiry">{t('board.enquiry')}</TabsTrigger>
+            <TabsTrigger value="appointed">{t('board.appointed')}</TabsTrigger>
             <TabsTrigger value="ongoing">{t('board.ongoing')}</TabsTrigger>
             <TabsTrigger value="departed">{t('board.departed')}</TabsTrigger>
             <TabsTrigger value="lost">{t('board.lost')}</TabsTrigger>
@@ -459,6 +460,30 @@ export default function JobOrdersPage() {
               </Button>
             )}
             {canWrite && detail?.status === 'enquiry' && (
+              <>
+                <Button
+                  variant="outline"
+                  className="rounded-full text-destructive hover:text-destructive"
+                  onClick={() => setCallStatus.mutate({ call: detail, next: 'lost' })}
+                >
+                  <XCircle className="mr-1.5 size-4" /> {t('board.markLost')}
+                </Button>
+                <Button
+                  variant="outline"
+                  className="rounded-full font-semibold"
+                  onClick={() => setCallStatus.mutate({ call: detail, next: 'appointed' })}
+                >
+                  <Anchor className="mr-1.5 size-4" /> {t('board.markAppointed')}
+                </Button>
+                <Button
+                  className="rounded-full bg-primary font-semibold text-primary-foreground hover:bg-gold-600"
+                  onClick={() => setCallStatus.mutate({ call: detail, next: 'ongoing' })}
+                >
+                  <ShipIcon className="mr-1.5 size-4" /> {t('board.markOngoing')}
+                </Button>
+              </>
+            )}
+            {canWrite && detail?.status === 'appointed' && (
               <>
                 <Button
                   variant="outline"

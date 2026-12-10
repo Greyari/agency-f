@@ -34,7 +34,7 @@ import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
 import { toDateTimeLocal } from '@/lib/format'
 import { clientLookup, picLookup } from '@/lib/lookups'
 import { useDirty } from '@/hooks/use-dirty'
-import type { AgencyVessel, CallType, JobOrder } from '@/types'
+import type { AgencyVessel, CallType, Client, JobOrder, Paginated } from '@/types'
 import PageHeader from '@/components/PageHeader'
 import {
   AlertDialog,
@@ -80,6 +80,7 @@ const CALL_TYPE_LABELS: Record<CallType, string> = {
 }
 
 type Form = {
+  agencyVesselId: string
   vesselName: string
   flag: string
   grt: string
@@ -101,6 +102,13 @@ type Form = {
   notes: string
 }
 
+/** Mengonversi teks/angka GR menjadi nilai numerik untuk kalkulasi gabungan Tug + Barge. */
+function parseGrNumber(value?: string | null): number {
+  if (!value) return 0
+  const num = Number(String(value).replace(/[^0-9.]/g, ''))
+  return Number.isFinite(num) ? num : 0
+}
+
 /** Menyusun pratinjau `subject` otomatis yang identik dengan `JobOrder::composeSubject()`. */
 function composeAutoSubject(
   vesselName: string,
@@ -119,6 +127,7 @@ function composeAutoSubject(
 function buildInitialForm(jo: JobOrder | null): Form {
   if (!jo) {
     return {
+      agencyVesselId: '',
       vesselName: '',
       flag: '',
       grt: '',
@@ -141,6 +150,7 @@ function buildInitialForm(jo: JobOrder | null): Form {
     }
   }
   return {
+    agencyVesselId: jo.vessel?.id ?? '',
     vesselName: jo.vessel_name,
     flag: jo.vessel?.flag ?? '',
     grt: jo.vessel?.grt ?? '',
@@ -165,6 +175,7 @@ function buildInitialForm(jo: JobOrder | null): Form {
 
 /** Mengonversi state formulir menjadi payload camelCase API `/job-orders`. */
 const toPayload = (f: Form) => ({
+  ...(f.agencyVesselId ? { agencyVesselId: f.agencyVesselId } : {}),
   vesselName: f.vesselName,
   flag: f.flag,
   grt: f.grt,
@@ -172,7 +183,7 @@ const toPayload = (f: Form) => ({
   secondaryVesselName: f.secondaryVesselName.trim() || null,
   callType: f.callType || null,
   subject: f.subject.trim() || null,
-  ownerId: f.ownerId,
+  ownerId: f.ownerId || null,
   ownerName: f.ownerName,
   eta: f.eta,
   etd: f.etd,
@@ -210,6 +221,10 @@ function JobOrderFormBody({
   const qc = useQueryClient()
 
   const [form, setForm] = useState<Form>(() => buildInitialForm(editing))
+  const [vesselMode, setVesselMode] = useState<'single' | 'tug_barge'>(() =>
+    editing?.secondary_vessel_id || editing?.secondary_vessel_name ? 'tug_barge' : 'single',
+  )
+  const [autoFilledFromVessel, setAutoFilledFromVessel] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [confirmLeave, setConfirmLeave] = useState(false)
   const dirty = useDirty(true, form)
@@ -248,7 +263,8 @@ function JobOrderFormBody({
         description:
           [
             v.flag,
-            v.grt ? `GRT ${v.grt}` : null,
+            v.grt ? `GR ${v.grt}` : null,
+            v.default_client?.name ?? null,
             v.trade_type === 'domestic' ? 'Domestic' : null,
           ]
             .filter(Boolean)
@@ -256,6 +272,42 @@ function JobOrderFormBody({
       })),
     [vessels],
   )
+
+  // Muat rincian Company (Bill To) terpilih untuk pratinjau To: & Attn:
+  const { data: selectedClient } = useQuery({
+    queryKey: ['clients', 'selected-preview', form.ownerId],
+    enabled: Boolean(form.ownerId),
+    queryFn: async () => {
+      const { data } = await api.get<Paginated<Client>>('/clients', {
+        params: { ids: [form.ownerId], perPage: 1 },
+      })
+      return data.data[0] ?? null
+    },
+  })
+
+  const selectedPrimaryVessel = useMemo(
+    () => vessels.find((v) => v.id === form.agencyVesselId) ?? null,
+    [vessels, form.agencyVesselId],
+  )
+
+  const selectedSecondaryVessel = useMemo(
+    () =>
+      vessels.find((v) => v.id === form.secondaryVesselId) ??
+      editing?.secondary_vessel ??
+      null,
+    [vessels, form.secondaryVesselId, editing],
+  )
+
+  const combinedGr = useMemo(() => {
+    const primary = parseGrNumber(selectedPrimaryVessel?.grt_numeric ?? form.grt)
+    const secondary =
+      vesselMode === 'tug_barge'
+        ? parseGrNumber(selectedSecondaryVessel?.grt_numeric ?? selectedSecondaryVessel?.grt)
+        : 0
+    return primary + secondary
+  }, [selectedPrimaryVessel, form.grt, vesselMode, selectedSecondaryVessel])
+
+  const clientPreview = selectedClient ?? selectedPrimaryVessel?.default_client ?? null
 
   // --- B. Mutasi Simpan & Navigasi ---
   // [Tahap 3] Kirim payload ke POST /job-orders atau PUT /job-orders/{id}
@@ -351,24 +403,121 @@ function JobOrderFormBody({
           save.mutate()
         }}
       >
-        {/* Seksi 1: Kapal Utama & Tongkang */}
+        {/* Seksi 1: Kapal Utama & Mode Tug/Barge */}
         <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-2xs">
-          <div className="flex items-center gap-2 border-b border-border/60 pb-3">
-            <Ship className="size-4 text-gold-text" />
-            <h2 className="text-base font-semibold text-foreground">
-              {isId ? '1. Kapal Utama & Tongkang (Tug/Barge)' : '1. Vessel & Tug/Barge'}
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
+            <div className="flex items-center gap-2">
+              <Ship className="size-4 text-gold-text" />
+              <h2 className="text-base font-semibold text-foreground">
+                {isId ? '1. Kapal Utama & Mode Tug/Barge' : '1. Vessel & Tug/Barge Mode'}
+              </h2>
+            </div>
+
+            {/* Pengalih Mode: 1 Vessel | 2 Vessels (Tug + Barge) */}
+            <div
+              className="inline-flex rounded-full border border-border bg-muted/60 p-0.5"
+              role="group"
+              aria-label={isId ? 'Mode Kapal' : 'Vessel Mode'}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setVesselMode('single')
+                  setForm((f) => ({
+                    ...f,
+                    secondaryVesselId: '',
+                    secondaryVesselName: '',
+                  }))
+                }}
+                className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
+                  vesselMode === 'single'
+                    ? 'bg-primary text-primary-foreground shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {t('board.singleVesselMode')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setVesselMode('tug_barge')}
+                className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
+                  vesselMode === 'tug_barge'
+                    ? 'bg-primary text-primary-foreground shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {t('board.tugBargeMode')}
+              </button>
+            </div>
           </div>
+
+          {!editing && (
+            <div className="grid gap-2 rounded-xl border border-border/70 bg-muted/30 p-3.5">
+              <Label>
+                {isId
+                  ? 'Pilih Kapal Terdaftar (opsional — otomatis mengisi Company Bill To)'
+                  : 'Pick Registered Vessel (optional — auto-fills default Company Bill To)'}
+              </Label>
+              <SearchableSelect
+                aria-label={isId ? 'Pilih Kapal Terdaftar' : 'Pick Registered Vessel'}
+                placeholder={
+                  isId
+                    ? 'Cari kapal terdaftar atau isi manual di bawah…'
+                    : 'Search registered vessel or enter manually below…'
+                }
+                clearable
+                options={vesselOptions}
+                isLoading={vesselsLoading}
+                isError={vesselsError}
+                onRetry={() => void refetchVessels()}
+                value={form.agencyVesselId || null}
+                onChange={(v) => {
+                  const picked = vessels.find((item) => item.id === v) ?? null
+                  if (!picked) {
+                    setAutoFilledFromVessel(null)
+                    setForm((f) => ({ ...f, agencyVesselId: '' }))
+                    return
+                  }
+                  setAutoFilledFromVessel(picked.default_client ? picked.name : null)
+                  setForm((f) => ({
+                    ...f,
+                    agencyVesselId: picked.id,
+                    vesselName: picked.name,
+                    flag: picked.flag ?? '',
+                    grt: picked.grt ?? '',
+                    ownerId: picked.default_client_id ?? f.ownerId,
+                    ownerName: picked.default_client?.name ?? f.ownerName,
+                    currency:
+                      f.currency === 'auto' && picked.default_client?.default_currency
+                        ? picked.default_client.default_currency
+                        : f.currency,
+                  }))
+                }}
+              />
+            </div>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="grid gap-2">
-              <Label htmlFor="jo-vessel">{t('board.vessel')} *</Label>
+              <Label htmlFor="jo-vessel">
+                {vesselMode === 'tug_barge'
+                  ? isId
+                    ? 'Tug / Kapal Penarik *'
+                    : 'Primary Vessel / Tug *'
+                  : `${t('board.vessel')} *`}
+              </Label>
               <Input
                 id="jo-vessel"
                 required
                 disabled={!!editing}
                 value={form.vesselName}
-                onChange={(e) => setForm((f) => ({ ...f, vesselName: e.target.value }))}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    agencyVesselId: '',
+                    vesselName: e.target.value,
+                  }))
+                }
               />
               <FieldError message={fieldErrors.vesselName} />
             </div>
@@ -388,34 +537,50 @@ function JobOrderFormBody({
               <Input
                 id="jo-grt"
                 disabled={!!editing}
+                placeholder="e.g. 5420"
                 value={form.grt}
                 onChange={(e) => setForm((f) => ({ ...f, grt: e.target.value }))}
               />
             </div>
 
-            <div className="grid gap-2 sm:col-span-2">
-              <Label>
-                {isId ? 'Tongkang / Kapal Kedua (Towed Barge)' : 'Towed Barge / Secondary Vessel'}
-              </Label>
-              <SearchableSelect
-                aria-label={isId ? 'Tongkang / Kapal Kedua' : 'Towed Barge / Secondary Vessel'}
-                placeholder={isId ? 'Opsional — pilih tongkang…' : 'Optional — select barge…'}
-                clearable
-                options={vesselOptions}
-                isLoading={vesselsLoading}
-                isError={vesselsError}
-                onRetry={() => void refetchVessels()}
-                value={form.secondaryVesselId || null}
-                onChange={(v, option) =>
-                  setForm((f) => ({
-                    ...f,
-                    secondaryVesselId: v ?? '',
-                    secondaryVesselName: option?.label ?? '',
-                  }))
-                }
-              />
-              <FieldError message={fieldErrors.secondaryVesselId} />
-            </div>
+            {vesselMode === 'tug_barge' && (
+              <>
+                <div className="grid gap-2 sm:col-span-2">
+                  <Label>
+                    {isId
+                      ? 'Tongkang / Kapal Kedua (Towed Barge) *'
+                      : 'Towed Barge / Secondary Vessel *'}
+                  </Label>
+                  <SearchableSelect
+                    aria-label={isId ? 'Tongkang / Kapal Kedua' : 'Towed Barge / Secondary Vessel'}
+                    placeholder={isId ? 'Pilih tongkang / barge…' : 'Select towed barge…'}
+                    clearable
+                    options={vesselOptions}
+                    isLoading={vesselsLoading}
+                    isError={vesselsError}
+                    onRetry={() => void refetchVessels()}
+                    value={form.secondaryVesselId || null}
+                    onChange={(v, option) =>
+                      setForm((f) => ({
+                        ...f,
+                        secondaryVesselId: v ?? '',
+                        secondaryVesselName: option?.label ?? '',
+                      }))
+                    }
+                  />
+                  <FieldError message={fieldErrors.secondaryVesselId} />
+                </div>
+
+                <div className="flex flex-col justify-center rounded-xl border border-border bg-muted/40 px-3.5 py-2.5">
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    {t('board.combinedGrt')}
+                  </span>
+                  <span className="mt-0.5 font-mono text-base font-bold text-foreground tabular-nums">
+                    {combinedGr > 0 ? `${combinedGr.toLocaleString()} GR` : '—'}
+                  </span>
+                </div>
+              </>
+            )}
 
             <div className="grid gap-2">
               <Label htmlFor="jo-call-type">
@@ -447,12 +612,12 @@ function JobOrderFormBody({
           </div>
         </section>
 
-        {/* Seksi 2: Klien & Subjek */}
+        {/* Seksi 2: Company (Bill To) & Subjek */}
         <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-2xs">
           <div className="flex items-center gap-2 border-b border-border/60 pb-3">
             <Anchor className="size-4 text-gold-text" />
             <h2 className="text-base font-semibold text-foreground">
-              {isId ? '2. Klien & Subjek Dokumen' : '2. Client & Subject'}
+              {isId ? '2. Company (Bill To) & Subjek Dokumen' : '2. Company (Bill To) & Subject'}
             </h2>
           </div>
 
@@ -465,14 +630,32 @@ function JobOrderFormBody({
                 placeholder={t('board.noClient')}
                 clearable
                 value={form.ownerId || null}
-                onChange={(v, option) =>
+                onChange={(v, option) => {
+                  setAutoFilledFromVessel(null)
                   setForm((f) => ({
                     ...f,
                     ownerId: v ?? '',
                     ownerName: option?.label ?? '',
                   }))
-                }
+                }}
               />
+              {autoFilledFromVessel && form.ownerId && (
+                <p className="text-xs font-medium text-foreground/80">
+                  {t('board.autoFilledFromVessel')} ({autoFilledFromVessel})
+                </p>
+              )}
+              {clientPreview && (
+                <div className="space-y-0.5 rounded-xl border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                  <p>
+                    <span className="font-semibold text-foreground">To:</span>{' '}
+                    {clientPreview.billing_address || clientPreview.name}
+                  </p>
+                  <p>
+                    <span className="font-semibold text-foreground">Attn:</span>{' '}
+                    {clientPreview.contact_name || '—'}
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="grid gap-2">
