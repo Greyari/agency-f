@@ -29,13 +29,10 @@ import { toast } from 'sonner'
 import {
   Anchor,
   CheckCircle2,
-  ClipboardList,
   MessageSquarePlus,
-  Network,
   Pencil,
   ReceiptText,
   Ship as ShipIcon,
-  TableProperties,
   Trash2,
   Users,
   XCircle,
@@ -50,8 +47,6 @@ import type {
   CallType,
   JobOrder,
   JobOrderCrew,
-  JobOrderItem,
-  JobSheetMeta,
 } from '@/types'
 import BillingStatusBadge from '@/components/BillingStatusBadge'
 import PageHeader from '@/components/PageHeader'
@@ -72,10 +67,8 @@ import { QueryError } from '@/components/ui/query-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import NotFoundPage from '@/pages/errors/NotFoundPage'
-import BillingCanvasWorkspace from './BillingCanvasWorkspace'
 import CrewRosterTab from './CrewRosterTab'
 import JobOrderBillingCard from './JobOrderBillingCard'
-import JobSheetPanel from './JobSheetPanel'
 
 // ============================================================================
 // 1. KONSTANTA & SUB-KOMPONEN (CONSTANTS & HELPERS)
@@ -101,7 +94,7 @@ const CALL_TYPE_LABELS: Record<CallType, string> = {
   shifting: 'Shifting',
 }
 
-type DetailTab = 'sheet' | 'crew' | 'billing' | 'overview'
+type DetailTab = 'billing' | 'overview' | 'crew'
 
 const isNotFound = (error: unknown) =>
   axios.isAxiosError(error) && error.response?.status === 404
@@ -145,18 +138,13 @@ export default function JobOrderDetailPage() {
 
   const initialTabParam = params.get('tab')
   const defaultTab: DetailTab =
-    params.get('newInvoice') === '1' || initialTabParam === 'billing'
-      ? 'billing'
-      : initialTabParam === 'crew'
-        ? 'crew'
-        : initialTabParam === 'overview'
-          ? 'overview'
-          : 'sheet'
+    initialTabParam === 'crew'
+      ? 'crew'
+      : initialTabParam === 'overview'
+        ? 'overview'
+        : 'billing'
 
   const [activeTab, setActiveTab] = useState<DetailTab>(defaultTab)
-  const [sheetViewMode, setSheetViewMode] = useState<'sheet' | 'canvas'>(() =>
-    params.get('view') === 'canvas' ? 'canvas' : 'sheet',
-  )
   const [followUpNote, setFollowUpNote] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -173,18 +161,7 @@ export default function JobOrderDetailPage() {
     retry: (count, e) => !isNotFound(e) && count < 1,
   })
 
-  // [Tahap 2] Muat item live billing sheet, daftar kru & ringkasan billing untuk badge tab
-  const { data: sheetData } = useQuery({
-    queryKey: ['job-order-items', id],
-    enabled: Boolean(jobOrder),
-    queryFn: async () =>
-      (
-        await api.get<{ data: JobOrderItem[]; meta: JobSheetMeta }>(
-          `/job-orders/${id}/items`,
-        )
-      ).data,
-  })
-
+  // [Tahap 2] Muat daftar kru & ringkasan invoice untuk badge tab
   const { data: crewData = EMPTY_CREW } = useQuery({
     queryKey: ['job-order-crew', id],
     enabled: Boolean(jobOrder),
@@ -245,14 +222,13 @@ export default function JobOrderDetailPage() {
   const handleTabChange = (next: string) => {
     const tab = next as DetailTab
     setActiveTab(tab)
-    setParams(tab === 'sheet' ? {} : { tab }, { replace: true })
+    setParams(tab === 'billing' ? {} : { tab }, { replace: true })
   }
 
   // [Tahap 3] Tangani 404 secara langsung
   if (isError && isNotFound(error)) return <NotFoundPage />
 
   const back = jobOrder ? `/job-orders?status=${jobOrder.status}` : '/job-orders'
-  const itemsCount = sheetData?.data.length ?? jobOrder?.items_count ?? 0
   const invoicesCount = billingData?.invoices.length ?? jobOrder?.invoices_count ?? 0
 
   const primaryGr = parseGrNum(jobOrder?.vessel?.grt_numeric ?? jobOrder?.vessel?.grt)
@@ -382,16 +358,14 @@ export default function JobOrderDetailPage() {
             </div>
 
             <div className="rounded-2xl border border-border bg-card p-4 shadow-2xs">
-              <p className="text-xs text-muted-foreground">
-                {t('jobSheet.totals.billing')}
-              </p>
+              <p className="text-xs text-muted-foreground">Total Invoice</p>
               <p className="mt-1 font-mono text-sm font-bold text-foreground tabular-nums sm:text-base">
-                {sheetData?.meta
-                  ? `${jobOrder.currency} ${formatAmount(sheetData.meta.billing_total)}`
+                {billingData?.totals
+                  ? `${jobOrder.currency} ${formatAmount(billingData.totals.billed)}`
                   : '—'}
               </p>
               <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                {itemsCount} {isId ? 'item billing' : 'billing items'}
+                {invoicesCount} {t('billing.invoices').toLowerCase()}
               </p>
             </div>
 
@@ -513,89 +487,31 @@ export default function JobOrderDetailPage() {
             </div>
           </div>
 
-          {/* 4 Tab Utama Phase 5: Live Billing Sheet | Crew Roster | Invoices & Installments | Call Overview & Follow-ups */}
+          {/* 3 Tab Utama: Daftar Invoice | Info Kapal & Follow-up | Daftar Kru */}
           <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-4">
             <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
-              <TabsTrigger value="sheet" className="gap-1.5">
-                <ClipboardList className="size-3.5" />
-                {t('board.liveBillingSheet')} ({itemsCount})
-              </TabsTrigger>
-              <TabsTrigger value="crew" className="gap-1.5">
-                <Users className="size-3.5" />
-                {t('board.crewRoster')} ({crewData.length})
-              </TabsTrigger>
               <TabsTrigger value="billing" className="gap-1.5">
                 <ReceiptText className="size-3.5" />
-                {t('board.invoicesInstallments')} ({invoicesCount})
+                Invoice ({invoicesCount})
               </TabsTrigger>
               <TabsTrigger value="overview" className="gap-1.5">
                 <Anchor className="size-3.5" />
                 {t('board.callOverview')}
               </TabsTrigger>
+              <TabsTrigger value="crew" className="gap-1.5">
+                <Users className="size-3.5" />
+                {t('board.crewRoster')} ({crewData.length})
+              </TabsTrigger>
             </TabsList>
 
-            {/* Tab 1: 1-Screen Live Billing Sheet & Toggle Canvas View */}
-            <TabsContent value="sheet" className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 shadow-2xs">
-                <span className="text-xs font-medium text-muted-foreground">
-                  {isId
-                    ? 'Pilih mode kerja: Tabel Ringkas (Sheet View) atau Kanvas Node Interaktif (Canvas View).'
-                    : 'Choose workspace mode: Compact Table (Sheet View) or Interactive Node Canvas (Canvas View).'}
-                </span>
-
-                <div
-                  className="inline-flex rounded-full border border-border bg-muted/60 p-0.5"
-                  role="group"
-                  aria-label="Billing view mode"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSheetViewMode('sheet')
-                      setParams({}, { replace: true })
-                    }}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
-                      sheetViewMode === 'sheet'
-                        ? 'bg-primary text-primary-foreground shadow-2xs'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <TableProperties className="size-3.5" />
-                    {isId ? 'Sheet View' : 'Sheet View'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSheetViewMode('canvas')
-                      setParams({ view: 'canvas' }, { replace: true })
-                    }}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
-                      sheetViewMode === 'canvas'
-                        ? 'bg-primary text-primary-foreground shadow-2xs'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <Network className="size-3.5" />
-                    {t('board.canvasView')}
-                  </button>
-                </div>
-              </div>
-
-              {sheetViewMode === 'canvas' ? (
-                <BillingCanvasWorkspace embeddedJobOrderId={jobOrder.id} />
-              ) : (
-                <JobSheetPanel jobOrder={jobOrder} />
-              )}
+            {/* Tab 1: Daftar Invoice Kunjungan Kapal */}
+            <TabsContent value="billing">
+              <JobOrderBillingCard jobOrder={jobOrder} />
             </TabsContent>
 
             {/* Tab 2: Crew Roster */}
             <TabsContent value="crew">
               <CrewRosterTab jobOrder={jobOrder} />
-            </TabsContent>
-
-            {/* Tab 3: Invoices & Installments */}
-            <TabsContent value="billing">
-              <JobOrderBillingCard jobOrder={jobOrder} />
             </TabsContent>
 
             {/* Tab 4: Call Overview & Follow-ups */}

@@ -363,8 +363,8 @@ function BillingCanvasInner({
   const handleAddRow = useCallback(
     async (blockKind: BlockKind, draft: QuickAddRowDraft) => {
       if (!activeCallId) return
-      const categoryId = pickCategoryForBlock(blockKind, categories)
-      if (!categoryId) {
+      const categoryId = draft.categoryId || pickCategoryForBlock(blockKind, categories)
+      if (!categoryId && !draft.serviceItemId) {
         toast.error(
           isId
             ? 'Kategori baris belum tersedia.'
@@ -374,26 +374,43 @@ function BillingCanvasInner({
       }
       try {
         const def = BLOCK_DEF_MAP[blockKind]
-        await api.post(`/job-orders/${activeCallId}/items`, {
+        const pricingType = draft.pricingType ?? 'ad_hoc'
+        const needsFxParam =
+          pricingType === 'tiered_gt_hourly' || pricingType === 'tiered_gt_flat'
+        const parsedFx = Number(globalFxRate)
+
+        const payload: Record<string, unknown> = {
+          ...(draft.serviceItemId ? { serviceItemId: draft.serviceItemId } : {}),
           description: draft.description,
-          categoryId,
-          source: blockKind === 'optional' || blockKind === 'reimbursement' ? 'by_request' : 'contract',
+          ...(categoryId ? { categoryId } : {}),
+          source:
+            blockKind === 'optional' || blockKind === 'reimbursement'
+              ? 'by_request'
+              : 'contract',
           serviceDate: draft.serviceDate,
           qty: 1,
           ...(def.defaultHandlingMode ? { handlingFeeMode: def.defaultHandlingMode } : {}),
-          ...(canPrice && draft.amount
-            ? blockKind === 'reimbursement'
-              ? { cost: draft.amount }
-              : { billingAmount: draft.amount }
+          ...(needsFxParam && parsedFx > 0
+            ? { formulaParams: { exchange_rate: parsedFx } }
             : {}),
-        })
+        }
+
+        if (canPrice && draft.amount) {
+          if (pricingType === 'cost_plus_percent' || (!draft.serviceItemId && blockKind === 'reimbursement')) {
+            payload.cost = draft.amount
+          } else if (pricingType === 'ad_hoc') {
+            payload.billingAmount = draft.amount
+          }
+        }
+
+        await api.post(`/job-orders/${activeCallId}/items`, payload)
         toast.success(t('common.saved'))
         refreshAll()
       } catch (e) {
         toast.error(getErrorMessage(e, t('common.error')))
       }
     },
-    [activeCallId, canPrice, categories, isId, refreshAll, t],
+    [activeCallId, canPrice, categories, globalFxRate, isId, refreshAll, t],
   )
 
   const deleteRow = useMutation({
@@ -591,6 +608,7 @@ function BillingCanvasInner({
         type: 'billingBlock',
         position: customPositions[nodeId] ?? { x: colX, y: runningY },
         data: {
+          jobOrderId: activeCallId,
           block,
           items: blockItems,
           currency: jobOrder.currency,
@@ -615,6 +633,7 @@ function BillingCanvasInner({
 
     return list
   }, [
+    activeCallId,
     addedIds,
     applyingFx,
     billingData?.currency,

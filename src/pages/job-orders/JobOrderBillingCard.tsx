@@ -306,9 +306,12 @@ export default function JobOrderBillingCard({
                   >
                     <Link
                       to={`/invoices/${inv.id}`}
-                      className="font-mono text-xs font-semibold text-gold-text underline-offset-2 hover:underline"
+                      className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-gold-text underline-offset-2 hover:underline"
                     >
-                      {inv.display_number ?? t('invoices.draftShort')}
+                      <Badge variant="outline" className="font-mono text-[10px] py-0">
+                        v{(inv.revision ?? 0) + 1}
+                      </Badge>
+                      <span>{inv.display_number ?? t('invoices.draftShort')}</span>
                     </Link>
                     <span>{t(`invoices.${inv.type}`)}</span>
                     <Badge

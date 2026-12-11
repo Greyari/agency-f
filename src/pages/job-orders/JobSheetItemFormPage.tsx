@@ -98,7 +98,8 @@ const isFormulaType = (type: ServicePricingType): boolean =>
   type === 'gt_block_rate' ||
   type === 'fixed_plus_gt_min' ||
   type === 'tiered_gt_flat' ||
-  type === 'tiered_gt_hourly'
+  type === 'tiered_gt_hourly' ||
+  type === 'custom_formula'
 
 const isNotFound = (error: unknown) =>
   axios.isAxiosError(error) && error.response?.status === 404
@@ -418,9 +419,8 @@ function JobSheetItemFormBody({
       (await api.get<{ data: JobOrderCrew[] }>(`/job-orders/${jobOrder.id}/crew`)).data.data,
   })
 
-  // [Tahap 2] Kutipan harga & pratinjau rumus maritim reaktif
+  // [Tahap 2] Kutipan harga & pratinjau rumus maritim reaktif (aktif saat tambah maupun edit)
   const quoteReady =
-    adding &&
     !!form.serviceItemId &&
     /^\d{4}-\d{2}-\d{2}$/.test(form.serviceDate) &&
     form.serviceDate >= DATE_MIN &&
@@ -516,7 +516,10 @@ function JobSheetItemFormBody({
       fpTugCount: '',
       fpGt: '',
       fpTradeType: '',
-      fpExchangeRate: '',
+      fpExchangeRate:
+        next?.pricing_type === 'tiered_gt_hourly' && jobOrder.currency !== 'IDR'
+          ? '14000'
+          : '',
       fpMultiplierPct: '',
       fpDeductionAmount: '',
       fpDeductionNote: '',

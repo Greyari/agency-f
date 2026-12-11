@@ -297,6 +297,25 @@ export interface Invoice {
     owner_name: string | null
     currency: Currency
     status: JobOrder['status']
+    eta?: string | null
+    etd?: string | null
+    vessel?: {
+      id: string
+      name: string
+      flag: string | null
+      grt: string | null
+      grt_numeric?: string | null
+      loa_meters?: string | null
+      trade_type?: VesselTradeType
+    } | null
+    client?: {
+      id: string
+      name: string
+      billing_address: string | null
+      contact_name: string | null
+      contact_email: string | null
+      contact_phone: string | null
+    } | null
   }
   /** On show, store and update; not on list rows. */
   lines?: InvoiceLine[]

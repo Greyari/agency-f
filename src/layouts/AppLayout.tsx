@@ -38,7 +38,6 @@ import {
   LayoutDashboard,
   LogOut,
   Moon,
-  Network,
   ReceiptText,
   ScrollText,
   ShieldCheck,
@@ -140,7 +139,6 @@ function AppSidebar() {
   const overviewLabel = isId ? 'Ringkasan' : 'Overview'
   const guideLabel = isId ? 'Panduan Aplikasi' : 'App Guide'
   const vesselCallsLabel = isId ? 'Kunjungan Kapal' : 'Vessel Calls'
-  const billingCanvasLabel = isId ? 'Kanvas Tagihan' : 'Billing Canvas'
   const fleetCompaniesLabel = isId ? 'Armada & Perusahaan' : 'Fleet & Companies'
   const companiesLabel = isId ? 'Pemilik / Bill To' : 'Companies (Bill To)'
   const billingTariffsLabel = isId ? 'Penagihan & Tarif' : 'Billing & Tariffs'
@@ -195,7 +193,7 @@ function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {/* 2. Grup Operations (Vessel Calls & Billing Canvas) */}
+        {/* 2. Grup Operations (Kunjungan Kapal) */}
         <SidebarGroup>
           <SidebarGroupLabel>{t('nav.operations')}</SidebarGroupLabel>
           <SidebarGroupContent>
@@ -206,16 +204,6 @@ function AppSidebar() {
                     <SidebarMenuButton isActive={isActive} tooltip={vesselCallsLabel}>
                       <Anchor className={isActive ? 'text-foreground' : undefined} />
                       <span>{vesselCallsLabel}</span>
-                    </SidebarMenuButton>
-                  )}
-                </NavLink>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <NavLink to="/billing-canvas">
-                  {({ isActive }) => (
-                    <SidebarMenuButton isActive={isActive} tooltip={billingCanvasLabel}>
-                      <Network className={isActive ? 'text-foreground' : undefined} />
-                      <span>{billingCanvasLabel}</span>
                     </SidebarMenuButton>
                   )}
                 </NavLink>

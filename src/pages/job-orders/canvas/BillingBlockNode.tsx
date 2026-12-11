@@ -17,7 +17,8 @@
  * ============================================================================
  */
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
 import { format } from 'date-fns'
 import { useTranslation } from 'react-i18next'
@@ -27,14 +28,23 @@ import {
   Paperclip,
   Plus,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
+import { api } from '@/api/client'
 import { formatAmount, formatDate } from '@/lib/format'
-import type { JobOrderItem, JobOrderItemAttachment } from '@/types'
+import { seenServiceItem, serviceItemLookup } from '@/lib/lookups'
+import type {
+  JobOrderItem,
+  JobOrderItemAttachment,
+  PriceQuote,
+  ServicePricingType,
+} from '@/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import { paramNum, paramText, type BlockDefinition, type BlockKind } from './canvasHelpers'
 
 // ============================================================================
@@ -42,6 +52,9 @@ import { paramNum, paramText, type BlockDefinition, type BlockKind } from './can
 // ============================================================================
 
 export type QuickAddRowDraft = {
+  serviceItemId?: string | null
+  categoryId?: string | null
+  pricingType?: ServicePricingType
   serviceDate: string
   description: string
   amount: string
@@ -57,6 +70,7 @@ export type InlineFormulaPatch = {
 }
 
 export type BillingBlockNodeData = {
+  jobOrderId: string
   block: BlockDefinition
   items: JobOrderItem[]
   currency: string
@@ -94,6 +108,7 @@ export default function BillingBlockNode({ data }: NodeProps<BillingBlockFlowNod
   const { t, i18n } = useTranslation()
   const isId = i18n.language?.startsWith('id')
   const {
+    jobOrderId,
     block,
     items,
     currency,
@@ -102,6 +117,7 @@ export default function BillingBlockNode({ data }: NodeProps<BillingBlockFlowNod
     selectedItemId,
     canAdd,
     canPrice,
+    globalFxRate,
     onSelectItem,
     onUpdateRow,
     onUpdateFormula,
@@ -111,12 +127,36 @@ export default function BillingBlockNode({ data }: NodeProps<BillingBlockFlowNod
     onPreviewAttachment,
   } = data
 
+  const catalogLookup = useMemo(() => serviceItemLookup(), [])
   const [cellEdit, setCellEdit] = useState<ActiveCellEdit>(null)
   const [savingCell, setSavingCell] = useState(false)
+  const [draftServiceItemId, setDraftServiceItemId] = useState<string | null>(null)
   const [draftDesc, setDraftDesc] = useState('')
   const [draftDate, setDraftDate] = useState(() => format(new Date(), 'yyyy-MM-dd'))
   const [draftAmount, setDraftAmount] = useState('')
   const [addingRow, setAddingRow] = useState(false)
+
+  const draftCatalog = seenServiceItem(draftServiceItemId)
+  const draftPricingType: ServicePricingType = draftCatalog?.pricing_type ?? 'ad_hoc'
+
+  // Pratinjau rumus & GR kapal otomatis saat memilih item Tariff Menu di Quick-Add
+  const { data: draftQuote, isFetching: draftQuoteLoading } = useQuery({
+    queryKey: ['canvas-quick-add-quote', jobOrderId, draftServiceItemId, draftDate, globalFxRate],
+    enabled: Boolean(jobOrderId && draftServiceItemId && draftDate),
+    queryFn: async () =>
+      (
+        await api.get<{ data: PriceQuote }>(
+          `/service-items/${draftServiceItemId}/price-quote`,
+          {
+            params: {
+              job_order_id: jobOrderId,
+              service_date: draftDate,
+              ...(globalFxRate.trim() ? { exchangeRate: globalFxRate.trim() } : {}),
+            },
+          },
+        )
+      ).data.data,
+  })
 
   const blockTotal = items.reduce(
     (sum, row) => sum + (row.billing_amount != null ? Number(row.billing_amount) : 0),
@@ -153,15 +193,32 @@ export default function BillingBlockNode({ data }: NodeProps<BillingBlockFlowNod
     }
   }
 
+  const handlePickTariff = (id: string | null) => {
+    const prev = seenServiceItem(draftServiceItemId)
+    const next = seenServiceItem(id)
+    setDraftServiceItemId(id)
+    if (next && (draftDesc.trim() === '' || draftDesc === prev?.name)) {
+      setDraftDesc(next.name)
+    }
+    if (next && next.pricing_type !== 'ad_hoc' && next.pricing_type !== 'cost_plus_percent') {
+      setDraftAmount('')
+    }
+  }
+
   const handleAddSubmit = async () => {
-    if (!draftDesc.trim() || addingRow) return
+    const resolvedDesc = draftDesc.trim() || draftCatalog?.name || ''
+    if (!resolvedDesc || addingRow) return
     setAddingRow(true)
     try {
       await onAddRow(block.kind, {
+        serviceItemId: draftServiceItemId,
+        categoryId: draftCatalog?.category_id ?? null,
+        pricingType: draftPricingType,
         serviceDate: draftDate,
-        description: draftDesc.trim(),
+        description: resolvedDesc,
         amount: draftAmount.trim(),
       })
+      setDraftServiceItemId(null)
       setDraftDesc('')
       setDraftAmount('')
     } finally {
@@ -562,35 +619,77 @@ export default function BillingBlockNode({ data }: NodeProps<BillingBlockFlowNod
           })}
         </div>
 
-        {/* Baris Tambah Cepat: "+ Tambah Baris ke Bawah" */}
+        {/* Baris Tambah Cepat: "+ Tambah Baris ke Bawah" (dengan pemilih Tariff Menu otomatis) */}
         {canAdd && (
-          <div className="flex items-center gap-1.5 rounded-b-2xl border-t border-border bg-muted/20 px-2 py-2">
-            <Input
-              type="date"
-              className="h-7 w-[112px] shrink-0 bg-card px-1.5 font-mono text-[10px]"
-              value={draftDate}
-              onChange={(e) => setDraftDate(e.target.value)}
-            />
-            <Input
-              placeholder={isId ? '+ Tambah baris ke bawah (Enter)…' : '+ Add row below (Enter)…'}
-              className="h-7 flex-1 bg-card text-xs"
-              value={draftDesc}
-              onChange={(e) => setDraftDesc(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  void handleAddSubmit()
-                }
-              }}
-            />
-            {canPrice && (
+          <div className="space-y-1.5 rounded-b-2xl border-t border-border bg-muted/20 px-2 py-2">
+            {/* Baris 1: Pilih Tariff Menu Preset (otomatis tarik GR kapal & rumus) */}
+            <div className="flex items-center gap-1.5">
+              <div className="min-w-0 flex-1">
+                <SearchableSelect
+                  {...catalogLookup}
+                  clearable
+                  placeholder={
+                    isId
+                      ? 'Pilih Tariff Menu (Portdues, Pilotage, VTS, Escort Tug, Agency Fee…) — hitung otomatis dari GR kapal'
+                      : 'Pick Tariff Menu preset (Portdues, Pilotage, VTS, Escort Tug…) — auto-calculates from vessel GR'
+                  }
+                  value={draftServiceItemId}
+                  onChange={handlePickTariff}
+                />
+              </div>
+              {draftServiceItemId && (
+                <Badge variant="outline" className="shrink-0 rounded-full font-mono text-[10px]">
+                  {draftCatalog?.code ?? 'TARIFF'}
+                </Badge>
+              )}
+            </div>
+
+            {/* Pratinjau Rumus & GR Kapal Otomatis saat Tariff Menu dipilih */}
+            {draftServiceItemId && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px]">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Sparkles className="size-3 shrink-0 text-foreground" />
+                  <span className="truncate font-mono text-[10px] text-muted-foreground">
+                    {draftQuoteLoading
+                      ? isId
+                        ? 'Menghitung tarif dari GR kapal…'
+                        : 'Calculating from vessel GR…'
+                      : draftQuote?.formula_text
+                        ? draftQuote.formula_text
+                        : draftQuote?.resolved_gt
+                          ? `GR ${draftQuote.resolved_gt}`
+                          : draftQuote?.unit_price != null
+                            ? `${currency} ${formatAmount(draftQuote.unit_price)}`
+                            : draftPricingType === 'cost_plus_percent'
+                              ? isId
+                                ? `Reimbursement +${draftQuote?.fee_pct ?? '15'}% handling (isi cost)`
+                                : `Reimbursement +${draftQuote?.fee_pct ?? '15'}% handling (enter cost)`
+                              : isId
+                                ? 'Tarif manual'
+                                : 'Manual amount'}
+                  </span>
+                </div>
+                {draftQuote?.billing_amount != null && (
+                  <span className="shrink-0 font-mono text-[11px] font-bold text-foreground tabular-nums">
+                    = {currency} {formatAmount(draftQuote.billing_amount)}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Baris 2: Tanggal, Deskripsi, Nominal (Manual / Cost) & Tombol Tambah */}
+            <div className="flex items-center gap-1.5">
               <Input
-                type="number"
-                step="0.01"
-                placeholder={currency}
-                className="h-7 w-24 shrink-0 bg-card text-right font-mono text-xs"
-                value={draftAmount}
-                onChange={(e) => setDraftAmount(e.target.value)}
+                type="date"
+                className="h-7 w-[112px] shrink-0 bg-card px-1.5 font-mono text-[10px]"
+                value={draftDate}
+                onChange={(e) => setDraftDate(e.target.value)}
+              />
+              <Input
+                placeholder={isId ? '+ Tambah baris ke bawah (Enter)…' : '+ Add row below (Enter)…'}
+                className="h-7 flex-1 bg-card text-xs"
+                value={draftDesc}
+                onChange={(e) => setDraftDesc(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault()
@@ -598,17 +697,42 @@ export default function BillingBlockNode({ data }: NodeProps<BillingBlockFlowNod
                   }
                 }}
               />
-            )}
-            <Button
-              type="button"
-              size="sm"
-              className="h-7 shrink-0 rounded-full bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground hover:bg-gold-600"
-              disabled={!draftDesc.trim() || addingRow}
-              onClick={() => void handleAddSubmit()}
-            >
-              <Plus className="mr-1 size-3" />
-              {isId ? 'Tambah' : 'Add'}
-            </Button>
+              {canPrice &&
+                (!draftServiceItemId ||
+                  draftPricingType === 'ad_hoc' ||
+                  draftPricingType === 'cost_plus_percent') && (
+                  <Input
+                    type="number"
+                    step="0.01"
+                    placeholder={
+                      draftPricingType === 'cost_plus_percent'
+                        ? isId
+                          ? `Cost (${currency})`
+                          : `Cost (${currency})`
+                        : currency
+                    }
+                    className="h-7 w-24 shrink-0 bg-card text-right font-mono text-xs"
+                    value={draftAmount}
+                    onChange={(e) => setDraftAmount(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        void handleAddSubmit()
+                      }
+                    }}
+                  />
+                )}
+              <Button
+                type="button"
+                size="sm"
+                className="h-7 shrink-0 rounded-full bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground hover:bg-gold-600"
+                disabled={(!draftDesc.trim() && !draftServiceItemId) || addingRow}
+                onClick={() => void handleAddSubmit()}
+              >
+                <Plus className="mr-1 size-3" />
+                {isId ? 'Tambah' : 'Add'}
+              </Button>
+            </div>
           </div>
         )}
       </div>

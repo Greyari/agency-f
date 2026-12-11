@@ -31,10 +31,8 @@ import JobOrdersPage from '@/pages/job-orders/JobOrdersPage'
 import JobOrderDetailPage from '@/pages/job-orders/JobOrderDetailPage'
 import JobOrderFormPage from '@/pages/job-orders/JobOrderFormPage'
 import JobSheetItemFormPage from '@/pages/job-orders/JobSheetItemFormPage'
-import BillingCanvasWorkspace from '@/pages/job-orders/BillingCanvasWorkspace'
 import InvoicesPage from '@/pages/invoices/InvoicesPage'
-import InvoiceDetailPage from '@/pages/invoices/InvoiceDetailPage'
-import InvoiceFormPage from '@/pages/invoices/InvoiceFormPage'
+import InvoiceWorkspacePage from '@/pages/invoices/InvoiceWorkspacePage'
 import ClientsPage from '@/pages/clients/ClientsPage'
 import ReferencePage from '@/pages/reference/ReferencePage'
 import VesselDetailPage from '@/pages/reference/VesselDetailPage'
@@ -90,9 +88,9 @@ export default function App() {
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="guide" element={<AppGuidePage />} />
 
-            {/* Vessel Calls & Live Billing Sheet */}
+            {/* Vessel Calls */}
             <Route path="job-orders" element={<JobOrdersPage />} />
-            <Route path="billing-canvas" element={<BillingCanvasWorkspace />} />
+            <Route path="billing-canvas" element={<Navigate to="/job-orders" replace />} />
             <Route path="job-orders/new" element={<ProtectedRoute permission="joborders.manage"><JobOrderFormPage /></ProtectedRoute>} />
             <Route path="job-orders/:id" element={<JobOrderDetailPage />} />
             <Route path="job-orders/:id/edit" element={<ProtectedRoute permission="joborders.manage"><JobOrderFormPage /></ProtectedRoute>} />
@@ -100,11 +98,11 @@ export default function App() {
             <Route path="job-orders/:id/items/:itemId/edit" element={<JobSheetItemFormPage />} />
             <Route path="board" element={<LegacyBoardRedirect />} />
 
-            {/* Invoices & Installment Payments */}
+            {/* Invoices (Single-Page Versioned Canvas) */}
             <Route path="invoices" element={<InvoicesPage />} />
-            <Route path="invoices/new" element={<ProtectedRoute permission="invoices.manage"><InvoiceFormPage /></ProtectedRoute>} />
-            <Route path="invoices/:id" element={<InvoiceDetailPage />} />
-            <Route path="invoices/:id/edit" element={<ProtectedRoute permission="invoices.manage"><InvoiceFormPage /></ProtectedRoute>} />
+            <Route path="invoices/new" element={<ProtectedRoute permission="invoices.manage"><InvoiceWorkspacePage /></ProtectedRoute>} />
+            <Route path="invoices/:id" element={<InvoiceWorkspacePage />} />
+            <Route path="invoices/:id/edit" element={<ProtectedRoute permission="invoices.manage"><InvoiceWorkspacePage /></ProtectedRoute>} />
 
             {/* Fleet, Companies (Bill To) & Tariff Menu */}
             <Route path="clients" element={<ClientsPage />} />

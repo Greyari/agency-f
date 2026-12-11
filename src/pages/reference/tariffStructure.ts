@@ -468,7 +468,7 @@ export function buildStepByStepCalculation(
 /**
  * Mengembalikan daftar harga tambahan (kosong untuk master patokan USD agar tidak memunculkan diskon/klien demo).
  */
-export function getSubPriceLines(_item: ServiceItem): Array<{ id: string; label: string; value: string }> {
+export function getSubPriceLines(): Array<{ id: string; label: string; value: string }> {
   return []
 }
 

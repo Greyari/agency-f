@@ -226,13 +226,23 @@ function InspectorBody({
 
   const activeCatalog = seenServiceItem(form.serviceItemId) ?? item.service_item
   const pricingType: ServicePricingType = activeCatalog?.pricing_type ?? 'ad_hoc'
+  const isFormulaPricing =
+    pricingType === 'gt_block_rate' ||
+    pricingType === 'fixed_plus_gt_min' ||
+    pricingType === 'tiered_gt_flat' ||
+    pricingType === 'tiered_gt_hourly' ||
+    pricingType === 'custom_formula'
+  const attachingCatalog = item.service_item_id === null && form.serviceItemId !== null
 
   // [Tahap 1] Pratinjau rumus & harga reaktif via /service-items/{id}/price-quote
   const quoteParams = useMemo(() => {
     const p: Record<string, string> = {
-      jobOrderId: jobOrder.id,
-      serviceDate: form.serviceDate,
+      job_order_id: jobOrder.id,
+      service_date: form.serviceDate,
     }
+    if (form.qty.trim()) p.qty = form.qty.trim()
+    if (form.discountPct.trim()) p.discountPct = form.discountPct.trim()
+    if (form.dockDaysExcluded.trim()) p.dockDaysExcluded = form.dockDaysExcluded.trim()
     if (form.multiplierPct.trim()) p.multiplierPct = form.multiplierPct.trim()
     if (form.deductionAmount.trim()) p.deductionAmount = form.deductionAmount.trim()
     if (form.deductionNote.trim()) p.deductionNote = form.deductionNote.trim()
@@ -249,7 +259,7 @@ function InspectorBody({
 
   const { data: liveQuote } = useQuery({
     queryKey: ['canvas-inspector-quote', form.serviceItemId, quoteParams],
-    enabled: Boolean(form.serviceItemId),
+    enabled: Boolean(form.serviceItemId && form.serviceDate),
     queryFn: async () =>
       (
         await api.get<{ data: PriceQuote }>(
@@ -264,7 +274,9 @@ function InspectorBody({
     mutationFn: () => {
       const payload: Record<string, unknown> = {}
       if (canAdd) {
-        payload.serviceItemId = form.serviceItemId
+        if (attachingCatalog) {
+          payload.serviceItemId = form.serviceItemId
+        }
         payload.description = form.description.trim()
         payload.serviceDate = form.serviceDate
         payload.qty = Number(form.qty) || 1
@@ -297,19 +309,21 @@ function InspectorBody({
           Object.keys(formulaParams).length > 0 ? formulaParams : null
         payload.handlingFeeMode = form.handlingFeeMode
         if (form.discountPct.trim() !== '') payload.discountPct = form.discountPct.trim()
-        if (pricingType === 'cost_plus_percent') {
-          if (form.cost.trim() !== '') payload.cost = form.cost.trim()
-          if (form.feePct.trim() !== '') payload.feePct = form.feePct.trim()
-          if (form.costOriginal.trim() !== '') {
-            payload.costOriginal = form.costOriginal.trim()
-            payload.costCurrency = form.costCurrency.trim() || null
-            payload.exchangeRate = form.exchangeRate.trim() || null
+        if (!attachingCatalog) {
+          if (pricingType === 'cost_plus_percent') {
+            if (form.cost.trim() !== '') payload.cost = form.cost.trim()
+            if (form.feePct.trim() !== '') payload.feePct = form.feePct.trim()
+            if (form.costOriginal.trim() !== '') {
+              payload.costOriginal = form.costOriginal.trim()
+              payload.costCurrency = form.costCurrency.trim() || null
+              payload.exchangeRate = form.exchangeRate.trim() || null
+            }
+          } else if (!isFormulaPricing && form.unitPrice.trim() !== '') {
+            payload.unitPrice = form.unitPrice.trim()
           }
-        } else if (form.unitPrice.trim() !== '') {
-          payload.unitPrice = form.unitPrice.trim()
-        }
-        if (form.billingAmount.trim() !== '') {
-          payload.billingAmount = form.billingAmount.trim()
+          if (form.billingAmount.trim() !== '') {
+            payload.billingAmount = form.billingAmount.trim()
+          }
         }
       }
 
@@ -348,18 +362,30 @@ function InspectorBody({
             <>
               <div className="grid gap-1.5">
                 <Label>{isId ? 'Preset Tariff Menu' : 'Tariff Menu Preset'}</Label>
-                <SearchableSelect
-                  {...catalogSource}
-                  clearable
-                  value={form.serviceItemId}
-                  onChange={(v) => {
-                    const picked = seenServiceItem(v)
-                    set('serviceItemId', v)
-                    if (picked && !form.description) {
-                      set('description', picked.name)
-                    }
-                  }}
-                />
+                {item.service_item_id !== null ? (
+                  <div className="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-2 text-xs">
+                    <span className="truncate font-medium text-foreground">
+                      {activeCatalog?.code ? `${activeCatalog.code} — ` : ''}
+                      {activeCatalog?.name ?? item.service_item_id}
+                    </span>
+                    <Badge variant="outline" className="ml-2 shrink-0 rounded-full font-mono text-[10px]">
+                      {pricingType}
+                    </Badge>
+                  </div>
+                ) : (
+                  <SearchableSelect
+                    {...catalogSource}
+                    clearable
+                    value={form.serviceItemId}
+                    onChange={(v) => {
+                      const picked = seenServiceItem(v)
+                      set('serviceItemId', v)
+                      if (picked && !form.description) {
+                        set('description', picked.name)
+                      }
+                    }}
+                  />
+                )}
               </div>
 
               <div className="grid gap-1.5">
@@ -526,6 +552,20 @@ function InspectorBody({
 
             <div className="grid grid-cols-3 gap-2">
               <div className="grid gap-1">
+                <Label htmlFor="insp-gt">
+                  {isId ? 'GR Kapal' : 'Vessel GR'}
+                </Label>
+                <Input
+                  id="insp-gt"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder={liveQuote?.resolved_gt ?? 'auto'}
+                  value={form.fpGt}
+                  onChange={(e) => set('fpGt', e.target.value)}
+                />
+              </div>
+              <div className="grid gap-1">
                 <Label htmlFor="insp-days">Days</Label>
                 <Input
                   id="insp-days"
@@ -630,9 +670,17 @@ function InspectorBody({
               )}
             </div>
 
-            {liveQuote?.formula_text && (
+            {(liveQuote?.formula_text || liveQuote?.billing_amount != null || liveQuote?.resolved_gt) && (
               <div className="rounded-lg border border-border bg-card p-2.5 font-mono text-[11px]">
-                <p className="text-muted-foreground">{liveQuote.formula_text}</p>
+                {liveQuote.resolved_gt && (
+                  <p className="mb-1 text-[10px] text-muted-foreground">
+                    {isId ? 'GR Kapal otomatis:' : 'Auto vessel GR:'}{' '}
+                    <span className="font-semibold text-foreground">{liveQuote.resolved_gt}</span>
+                  </p>
+                )}
+                {liveQuote.formula_text && (
+                  <p className="text-muted-foreground">{liveQuote.formula_text}</p>
+                )}
                 {liveQuote.billing_amount != null && (
                   <p className="mt-1 font-bold text-foreground">
                     = {jobOrder.currency} {formatAmount(liveQuote.billing_amount)}
