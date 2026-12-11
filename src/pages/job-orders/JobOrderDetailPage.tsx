@@ -236,7 +236,9 @@ export default function JobOrderDetailPage() {
     jobOrder?.secondary_vessel?.grt_numeric ?? jobOrder?.secondary_vessel?.grt,
   )
   const combinedGr =
-    jobOrder?.secondary_vessel_name && primaryGr + secondaryGr > 0
+    jobOrder?.secondary_vessel_id &&
+    jobOrder.secondary_vessel_id !== jobOrder.vessel?.id &&
+    primaryGr + secondaryGr > 0
       ? primaryGr + secondaryGr
       : null
 
@@ -382,112 +384,7 @@ export default function JobOrderDetailPage() {
             </div>
           </div>
 
-          {/* Stepper Status Lifecycle 1-Klik */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-2xs">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              {(['enquiry', 'appointed', 'ongoing', 'departed'] as const).map((step, i) => {
-                const currentIdx = ['enquiry', 'appointed', 'ongoing', 'departed'].indexOf(
-                  jobOrder.status,
-                )
-                const reached = jobOrder.status !== 'lost' && i <= currentIdx
-                const active = jobOrder.status === step
-                return (
-                  <div key={step} className="flex items-center gap-2">
-                    {i > 0 && <span className="text-muted-foreground">→</span>}
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium ${
-                        active
-                          ? 'bg-primary text-primary-foreground'
-                          : reached
-                            ? 'bg-muted text-foreground'
-                            : 'text-muted-foreground'
-                      }`}
-                    >
-                      {reached && !active && <CheckCircle2 className="size-3" />}
-                      {t(`board.${step}`)}
-                    </span>
-                  </div>
-                )
-              })}
-              {jobOrder.appointed_at && (
-                <span className="ml-1 font-mono text-[11px] text-muted-foreground">
-                  · {t('board.appointedAt')}: {formatDateTime(jobOrder.appointed_at)}
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {canWrite && jobOrder.status === 'enquiry' && (
-                <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 rounded-full text-destructive hover:text-destructive"
-                    disabled={setCallStatus.isPending}
-                    onClick={() => setCallStatus.mutate('lost')}
-                  >
-                    <XCircle className="mr-1.5 size-3.5" />
-                    {t('board.markLost')}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 rounded-full font-semibold"
-                    disabled={setCallStatus.isPending}
-                    onClick={() => setCallStatus.mutate('appointed')}
-                  >
-                    <CheckCircle2 className="mr-1.5 size-3.5" />
-                    {t('board.markAppointed')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="h-8 rounded-full bg-primary font-semibold text-primary-foreground hover:bg-gold-600"
-                    disabled={setCallStatus.isPending}
-                    onClick={() => setCallStatus.mutate('ongoing')}
-                  >
-                    <Anchor className="mr-1.5 size-3.5" />
-                    {t('board.markOngoing')}
-                  </Button>
-                </>
-              )}
-              {canWrite && jobOrder.status === 'appointed' && (
-                <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 rounded-full text-destructive hover:text-destructive"
-                    disabled={setCallStatus.isPending}
-                    onClick={() => setCallStatus.mutate('lost')}
-                  >
-                    <XCircle className="mr-1.5 size-3.5" />
-                    {t('board.markLost')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="h-8 rounded-full bg-primary font-semibold text-primary-foreground hover:bg-gold-600"
-                    disabled={setCallStatus.isPending}
-                    onClick={() => setCallStatus.mutate('ongoing')}
-                  >
-                    <Anchor className="mr-1.5 size-3.5" />
-                    {t('board.markOngoing')}
-                  </Button>
-                </>
-              )}
-              {canWrite && jobOrder.status === 'ongoing' && (
-                <Button
-                  size="sm"
-                  className="h-8 rounded-full bg-primary font-semibold text-primary-foreground hover:bg-gold-600"
-                  disabled={setCallStatus.isPending}
-                  onClick={() => setCallStatus.mutate('departed')}
-                >
-                  <ShipIcon className="mr-1.5 size-3.5" />
-                  {t('board.markDeparted')}
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {/* 3 Tab Utama: Daftar Invoice | Info Kapal & Follow-up | Daftar Kru */}
+          {/* 3 Tab Utama: Daftar Invoice | Info Kapal | Daftar Kru */}
           <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-4">
             <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
               <TabsTrigger value="billing" className="gap-1.5">
@@ -577,61 +474,6 @@ export default function JobOrderDetailPage() {
                     </p>
                     <p className="mt-1 whitespace-pre-line text-foreground">{jobOrder.notes}</p>
                   </div>
-                )}
-              </section>
-
-              {/* Follow-ups Timeline */}
-              <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-2xs">
-                <h2 className="text-base font-bold tracking-tight text-foreground">
-                  {t('board.followUps')}
-                </h2>
-
-                {(jobOrder.follow_ups ?? []).length === 0 ? (
-                  <p className="text-sm text-muted-foreground">{t('common.noData')}</p>
-                ) : (
-                  <div className="space-y-2.5">
-                    {(jobOrder.follow_ups ?? []).map((f) => (
-                      <div
-                        key={f.id}
-                        className="rounded-xl border border-border bg-muted/30 p-3.5 text-sm"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <Badge variant="outline" className="rounded-full font-mono text-xs">
-                            {formatDate(f.follow_up_date)}
-                          </Badge>
-                          <span className="text-xs text-muted-foreground">
-                            {f.created_by ?? ''}
-                          </span>
-                        </div>
-                        <p className="mt-1.5 text-foreground">{f.note}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {canWrite && (
-                  <form
-                    className="flex flex-col gap-2 sm:flex-row"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      if (followUpNote.trim()) addFollowUp.mutate()
-                    }}
-                  >
-                    <Input
-                      placeholder={t('board.note')}
-                      value={followUpNote}
-                      onChange={(e) => setFollowUpNote(e.target.value)}
-                    />
-                    <Button
-                      type="submit"
-                      variant="outline"
-                      className="shrink-0 rounded-full"
-                      disabled={!followUpNote.trim() || addFollowUp.isPending}
-                    >
-                      <MessageSquarePlus className="mr-1.5 size-4" />
-                      {t('board.addFollowUp')}
-                    </Button>
-                  </form>
                 )}
               </section>
             </TabsContent>

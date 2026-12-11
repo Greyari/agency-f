@@ -18,14 +18,17 @@
  */
 
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import {
+  Anchor,
   Building2,
   CalendarClock,
   Coins,
   Eye,
+  FileText,
   Globe,
   Mail,
   MapPin,
@@ -35,15 +38,18 @@ import {
   Plus,
   Printer,
   Search,
+  Ship,
   Trash2,
   User,
 } from 'lucide-react'
 import { api } from '@/api/client'
 import { CURRENCIES, type Currency } from '@/lib/currency'
 import { getErrorMessage, getFieldErrors, type FieldErrors } from '@/lib/errors'
+import { formatCurrencyAmount } from '@/lib/format'
+import { invoiceStatusVariant } from '@/lib/invoices'
 import { useDirty } from '@/hooks/use-dirty'
 import { useCan } from '@/store/auth'
-import type { Client, Paginated } from '@/types'
+import type { Client, Invoice, JobOrder, Paginated } from '@/types'
 import PageHeader from '@/components/PageHeader'
 import ResponsiveTable, {
   type RowAction,
@@ -60,6 +66,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -152,7 +159,39 @@ export default function ClientsPage() {
   const [form, setForm] = useState<Form>(emptyForm)
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null)
   const [detailTarget, setDetailTarget] = useState<Client | null>(null)
+  const [detailTab, setDetailTab] = useState<'info' | 'vessels' | 'calls' | 'invoices'>('info')
   const dirty = useDirty(dialogOpen, form)
+
+  const { data: clientVessels = [] } = useQuery({
+    queryKey: ['client-vessels', detailTarget?.id],
+    enabled: !!detailTarget,
+    queryFn: async () => {
+      const res = await api.get<Paginated<{ id: string; name: string; flag?: string; grt?: number; default_client_id?: string }>>('/vessels', { params: { limit: 200 } })
+      return res.data.data.filter((v) => v.default_client_id === detailTarget?.id)
+    },
+  })
+
+  const { data: clientCalls = [] } = useQuery({
+    queryKey: ['client-calls', detailTarget?.id],
+    enabled: !!detailTarget,
+    queryFn: async () => {
+      const res = await api.get<Paginated<JobOrder>>('/job-orders', {
+        params: { client_id: detailTarget?.id, limit: 100 },
+      })
+      return res.data.data
+    },
+  })
+
+  const { data: clientInvoices = [] } = useQuery({
+    queryKey: ['client-invoices', detailTarget?.id],
+    enabled: !!detailTarget,
+    queryFn: async () => {
+      const res = await api.get<Paginated<Invoice>>('/invoices', {
+        params: { client_id: detailTarget?.id, limit: 100 },
+      })
+      return res.data.data
+    },
+  })
 
   // [Tahap 1] Ambil daftar klien terpaginasi dari server
   const { data, isLoading, isError, refetch } = useQuery({
@@ -449,8 +488,30 @@ export default function ClientsPage() {
                 </SheetDescription>
               </SheetHeader>
 
-              <div className="flex-1 space-y-4 overflow-y-auto p-5">
-                <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-4 text-xs">
+              <Tabs
+                value={detailTab}
+                onValueChange={(v) => setDetailTab(v as 'info' | 'vessels' | 'calls' | 'invoices')}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <div className="border-b border-border bg-muted/20 px-5 py-2">
+                  <TabsList className="grid w-full grid-cols-4">
+                    <TabsTrigger value="info" className="text-xs">
+                      Info
+                    </TabsTrigger>
+                    <TabsTrigger value="vessels" className="text-xs">
+                      {isId ? 'Kapal' : 'Vessels'} ({clientVessels.length})
+                    </TabsTrigger>
+                    <TabsTrigger value="calls" className="text-xs">
+                      {isId ? 'Kunjungan' : 'Calls'} ({clientCalls.length})
+                    </TabsTrigger>
+                    <TabsTrigger value="invoices" className="text-xs">
+                      Invoice ({clientInvoices.length})
+                    </TabsTrigger>
+                  </TabsList>
+                </div>
+
+                <TabsContent value="info" className="mt-0 flex-1 space-y-4 overflow-y-auto p-5">
+                  <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-4 text-xs">
                   <div className="flex items-center justify-between gap-3 border-b border-border/60 pb-2">
                     <span className="flex items-center gap-1.5 text-muted-foreground">
                       <Building2 className="h-3.5 w-3.5" />
@@ -555,7 +616,103 @@ export default function ClientsPage() {
                     {detailTarget.billing_address || '—'}
                   </p>
                 </div>
-              </div>
+                </TabsContent>
+
+                <TabsContent value="vessels" className="mt-0 flex-1 space-y-2.5 overflow-y-auto p-5">
+                  {clientVessels.length === 0 ? (
+                    <p className="py-8 text-center text-xs text-muted-foreground">
+                      {isId ? 'Belum ada kapal terdaftar untuk pemilik ini.' : 'No vessels registered for this owner.'}
+                    </p>
+                  ) : (
+                    clientVessels.map((v) => (
+                      <Link
+                        key={v.id}
+                        to={`/reference/vessels/${v.id}`}
+                        onClick={() => setDetailTarget(null)}
+                        className="flex items-center justify-between rounded-xl border border-border bg-card p-3 transition-colors hover:bg-muted/40"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 font-medium text-sm text-foreground">
+                            <Ship className="h-3.5 w-3.5 text-primary shrink-0" />
+                            <span className="truncate">{v.name}</span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {v.flag ?? '—'} · GRT {v.grt ?? '—'}
+                          </p>
+                        </div>
+                        <Eye className="h-4 w-4 text-muted-foreground shrink-0" />
+                      </Link>
+                    ))
+                  )}
+                </TabsContent>
+
+                <TabsContent value="calls" className="mt-0 flex-1 space-y-2.5 overflow-y-auto p-5">
+                  {clientCalls.length === 0 ? (
+                    <p className="py-8 text-center text-xs text-muted-foreground">
+                      {isId ? 'Belum ada kunjungan kapal untuk pemilik ini.' : 'No arrival vessels for this owner.'}
+                    </p>
+                  ) : (
+                    clientCalls.map((jo) => (
+                      <Link
+                        key={jo.id}
+                        to={`/job-orders/${jo.id}`}
+                        onClick={() => setDetailTarget(null)}
+                        className="flex items-center justify-between rounded-xl border border-border bg-card p-3 transition-colors hover:bg-muted/40"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <Anchor className="h-3.5 w-3.5 text-primary shrink-0" />
+                            <span className="font-mono text-xs font-semibold text-foreground">{jo.jo_number}</span>
+                            <Badge variant="outline" className="text-[10px] uppercase">{jo.call_type}</Badge>
+                          </div>
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                            {jo.vessel?.name ?? jo.vessel_name} · {jo.call_type}
+                          </p>
+                        </div>
+                        <Eye className="h-4 w-4 text-muted-foreground shrink-0" />
+                      </Link>
+                    ))
+                  )}
+                </TabsContent>
+
+                <TabsContent value="invoices" className="mt-0 flex-1 space-y-2.5 overflow-y-auto p-5">
+                  {clientInvoices.length === 0 ? (
+                    <p className="py-8 text-center text-xs text-muted-foreground">
+                      {isId ? 'Belum ada invoice untuk pemilik ini.' : 'No invoices for this owner.'}
+                    </p>
+                  ) : (
+                    clientInvoices.map((inv) => (
+                      <Link
+                        key={inv.id}
+                        to={inv.status === 'draft' ? `/invoices/${inv.id}/edit` : `/invoices/${inv.id}`}
+                        onClick={() => setDetailTarget(null)}
+                        className="flex items-center justify-between rounded-xl border border-border bg-card p-3 transition-colors hover:bg-muted/40"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
+                            <span className="font-mono text-xs font-semibold text-foreground">
+                              {inv.invoice_number}
+                            </span>
+                            <Badge variant={invoiceStatusVariant[inv.status]} className="text-[10px]">
+                              {inv.status}
+                            </Badge>
+                            <Badge variant="outline" className="font-mono text-[10px]">
+                              v{(inv as unknown as { version_no?: number; revision_no?: number }).version_no ?? (inv as unknown as { revision_no?: number }).revision_no ?? 1}
+                            </Badge>
+                          </div>
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                            {inv.notes || '—'}
+                          </p>
+                        </div>
+                        <span className="font-mono text-xs font-semibold tabular-nums text-foreground shrink-0">
+                          {formatCurrencyAmount(inv.total, inv.currency)}
+                        </span>
+                      </Link>
+                    ))
+                  )}
+                </TabsContent>
+              </Tabs>
 
               <SheetFooter className="flex flex-row items-center justify-between gap-2 border-t border-border bg-muted/40 p-4 sm:justify-between">
                 <Button
@@ -612,19 +769,9 @@ export default function ClientsPage() {
               />
               <FieldError message={fieldErrors.name} />
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="client-legal-name">{t('clients.legalName')}</Label>
-              <Input
-                id="client-legal-name"
-                aria-invalid={!!fieldErrors.legalName}
-                value={form.legalName}
-                onChange={(e) => setForm((f) => ({ ...f, legalName: e.target.value }))}
-              />
-              <FieldError message={fieldErrors.legalName} />
-            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-2">
-                <Label htmlFor="client-contact-name">{t('clients.contactName')}</Label>
+                <Label htmlFor="client-contact-name">Attn</Label>
                 <Input
                   id="client-contact-name"
                   aria-invalid={!!fieldErrors.contactName}
@@ -657,28 +804,16 @@ export default function ClientsPage() {
                 <FieldError message={fieldErrors.fax} />
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="client-website">{t('settings.billing.website')}</Label>
+                <Label htmlFor="client-contact-email">{t('clients.contactEmail')}</Label>
                 <Input
-                  id="client-website"
-                  maxLength={255}
-                  placeholder="www.example.com"
-                  aria-invalid={!!fieldErrors.website}
-                  value={form.website}
-                  onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))}
+                  id="client-contact-email"
+                  type="email"
+                  aria-invalid={!!fieldErrors.contactEmail}
+                  value={form.contactEmail}
+                  onChange={(e) => setForm((f) => ({ ...f, contactEmail: e.target.value }))}
                 />
-                <FieldError message={fieldErrors.website} />
+                <FieldError message={fieldErrors.contactEmail} />
               </div>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="client-contact-email">{t('clients.contactEmail')}</Label>
-              <Input
-                id="client-contact-email"
-                type="email"
-                aria-invalid={!!fieldErrors.contactEmail}
-                value={form.contactEmail}
-                onChange={(e) => setForm((f) => ({ ...f, contactEmail: e.target.value }))}
-              />
-              <FieldError message={fieldErrors.contactEmail} />
             </div>
             <div className="grid gap-2">
               <Label htmlFor="client-billing-address">{t('clients.billingAddress')}</Label>
@@ -689,64 +824,26 @@ export default function ClientsPage() {
                 onChange={(e) => setForm((f) => ({ ...f, billingAddress: e.target.value }))}
               />
             </div>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="grid gap-2">
-                <Label htmlFor="client-default-currency">{t('clients.defaultCurrency')}</Label>
-                <Select
-                  value={form.defaultCurrency}
-                  onValueChange={(v) =>
-                    setForm((f) => ({ ...f, defaultCurrency: v as Currency }))
-                  }
-                >
-                  <SelectTrigger id="client-default-currency">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CURRENCIES.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {c}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FieldError message={fieldErrors.defaultCurrency} />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="client-payment-terms">{t('clients.paymentTerms')}</Label>
-                <Input
-                  id="client-payment-terms"
-                  type="number"
-                  min={0}
-                  max={365}
-                  inputMode="numeric"
-                  value={form.paymentTermsDays}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, paymentTermsDays: e.target.value }))
-                  }
-                  aria-invalid={!!fieldErrors.paymentTermsDays}
-                />
-                <FieldError message={fieldErrors.paymentTermsDays} />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="client-default-discount">
-                  {isId ? 'Diskon Default (%)' : 'Default Discount (%)'}
-                </Label>
-                <Input
-                  id="client-default-discount"
-                  type="number"
-                  min={0}
-                  max={100}
-                  step="0.01"
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  value={form.defaultDiscountPct}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, defaultDiscountPct: e.target.value }))
-                  }
-                  aria-invalid={!!fieldErrors.defaultDiscountPct}
-                />
-                <FieldError message={fieldErrors.defaultDiscountPct} />
-              </div>
+            <div className="grid gap-2">
+              <Label htmlFor="client-default-currency">{t('clients.defaultCurrency')}</Label>
+              <Select
+                value={form.defaultCurrency}
+                onValueChange={(v) =>
+                  setForm((f) => ({ ...f, defaultCurrency: v as Currency }))
+                }
+              >
+                <SelectTrigger id="client-default-currency">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CURRENCIES.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FieldError message={fieldErrors.defaultCurrency} />
             </div>
             {editing && (
               <label className="flex items-center gap-2 text-sm">

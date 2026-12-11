@@ -24,7 +24,7 @@
  */
 
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -78,6 +78,7 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
+  useSidebar,
 } from '@/components/ui/sidebar'
 
 // ============================================================================
@@ -106,7 +107,13 @@ function AppSidebar() {
   const { t, i18n } = useTranslation()
   const { user, logout } = useAuthStore()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const { isMobile, setOpenMobile } = useSidebar()
   const [passwordOpen, setPasswordOpen] = useState(false)
+
+  useEffect(() => {
+    if (isMobile) setOpenMobile(false)
+  }, [pathname, isMobile, setOpenMobile])
 
   const visibleAdminNav = ADMIN_NAV.filter((item) => can(user, item.capability))
   const currentLang = i18n.language?.startsWith('id') ? 'id' : 'en'
@@ -164,7 +171,7 @@ function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className="no-scrollbar">
-        {/* 1. Grup Overview (Dashboard & App Guide) */}
+        {/* 1. Grup Overview (Dashboard) */}
         <SidebarGroup>
           <SidebarGroupLabel>{overviewLabel}</SidebarGroupLabel>
           <SidebarGroupContent>
@@ -175,16 +182,6 @@ function AppSidebar() {
                     <SidebarMenuButton isActive={isActive} tooltip={t('nav.dashboard')}>
                       <LayoutDashboard className={isActive ? 'text-foreground' : undefined} />
                       <span>{t('nav.dashboard')}</span>
-                    </SidebarMenuButton>
-                  )}
-                </NavLink>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <NavLink to="/guide">
-                  {({ isActive }) => (
-                    <SidebarMenuButton isActive={isActive} tooltip={guideLabel}>
-                      <HelpCircle className={isActive ? 'text-foreground' : undefined} />
-                      <span>{guideLabel}</span>
                     </SidebarMenuButton>
                   )}
                 </NavLink>
@@ -294,9 +291,19 @@ function AppSidebar() {
         )}
       </SidebarContent>
 
-      {/* Footer Akun Pengguna (target tour: data-tour="layout-profile") */}
+      {/* Footer: Panduan Aplikasi (fixed) + Akun Pengguna */}
       <SidebarFooter data-tour="layout-profile" className="border-t border-sidebar-border/70">
         <SidebarMenu>
+          <SidebarMenuItem>
+            <NavLink to="/guide">
+              {({ isActive }) => (
+                <SidebarMenuButton isActive={isActive} tooltip={guideLabel}>
+                  <HelpCircle className={isActive ? 'text-foreground' : undefined} />
+                  <span>{guideLabel}</span>
+                </SidebarMenuButton>
+              )}
+            </NavLink>
+          </SidebarMenuItem>
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -313,16 +320,16 @@ function AppSidebar() {
                   <ChevronDown className="ml-auto size-4 text-muted-foreground" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="start" className="w-56">
+              <DropdownMenuContent
+                side="top"
+                align="start"
+                className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-52"
+              >
                 <DropdownMenuLabel className="truncate">{user?.email}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => navigate('/account')}>
                   <UserRound className="mr-2 size-4" />
                   {t('nav.account')}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={handleToggleLanguage}>
-                  <Globe className="mr-2 size-4" />
-                  {isId ? 'English' : 'Bahasa Indonesia'}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setPasswordOpen(true)}>
                   <KeyRound className="mr-2 size-4" />
@@ -417,34 +424,6 @@ export default function AppLayout() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-            {/* Role Pill */}
-            {user?.role && (
-              <Badge
-                variant={user.role === 'Admin' ? 'default' : 'secondary'}
-                className="hidden rounded-full px-2.5 py-0.5 text-[11px] font-semibold sm:inline-flex"
-              >
-                {user.role.toUpperCase()}
-              </Badge>
-            )}
-
-            {/* Pintasan Panduan Aplikasi (/guide) */}
-            <Button
-              asChild
-              type="button"
-              variant="outline"
-              size="sm"
-              data-tour="layout-guide"
-              className="h-8 gap-1.5 rounded-full border-border bg-card px-2.5 text-xs"
-              title={isId ? 'Panduan Aplikasi & Tur Interaktif' : 'App Guide & Interactive Tours'}
-            >
-              <Link to="/guide">
-                <HelpCircle className="h-3.5 w-3.5 text-foreground" />
-                <span className="hidden lg:inline">
-                  {isId ? 'Panduan' : 'Guide'}
-                </span>
-              </Link>
-            </Button>
-
             {/* Language Switcher (EN / ID) */}
             <div
               role="group"
@@ -496,52 +475,6 @@ export default function AppLayout() {
                 <Moon className="h-4 w-4 text-foreground" />
               )}
             </Button>
-
-            {/* Quick User Menu in Header */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  data-tour="layout-header-profile"
-                  className="h-8 gap-2 rounded-full border-border bg-card pl-1 pr-2.5"
-                >
-                  <Avatar className="size-6 rounded-full">
-                    <AvatarFallback className="bg-primary text-[10px] font-bold text-primary-foreground">
-                      {initials}
-                    </AvatarFallback>
-                  </Avatar>
-                  <span className="hidden max-w-[110px] truncate text-xs font-medium md:inline">
-                    {user?.name}
-                  </span>
-                  <ChevronDown className="size-3.5 text-muted-foreground" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel className="space-y-0.5">
-                  <p className="truncate text-sm font-semibold">{user?.name}</p>
-                  <p className="truncate text-xs font-normal text-muted-foreground">{user?.email}</p>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => navigate('/account')}>
-                  <UserRound className="mr-2 size-4" />
-                  {t('nav.account')}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setPasswordOpen(true)}>
-                  <KeyRound className="mr-2 size-4" />
-                  {t('auth.changePassword')}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={handleLogout}
-                  className="text-destructive focus:text-destructive"
-                >
-                  <LogOut className="mr-2 size-4" />
-                  {t('auth.logout')}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
           </div>
         </header>
 

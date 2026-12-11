@@ -70,7 +70,7 @@ import NotFoundPage from '@/pages/errors/NotFoundPage'
 
 const activeClientLookup = clientLookup(true)
 
-const CALL_TYPES: CallType[] = ['in', 'out', 'in_out', 'shifting']
+const CALL_TYPES: CallType[] = ['in', 'out']
 
 const CALL_TYPE_LABELS: Record<CallType, string> = {
   in: 'In',
@@ -694,7 +694,9 @@ function JobOrderFormBody({
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="grid gap-2">
-              <Label htmlFor="jo-eta">{t('board.eta')}</Label>
+              <Label htmlFor="jo-eta">
+                {isId ? 'Perkiraan Tanggal Tiba (ETA)' : 'Estimated Time of Arrival (ETA)'}
+              </Label>
               <Input
                 id="jo-eta"
                 type="date"
@@ -704,7 +706,9 @@ function JobOrderFormBody({
             </div>
 
             <div className="grid gap-2">
-              <Label htmlFor="jo-etd">{t('board.etd')}</Label>
+              <Label htmlFor="jo-etd">
+                {isId ? 'Perkiraan Tanggal Berangkat (ETD)' : 'Estimated Time of Departure (ETD)'}
+              </Label>
               <Input
                 id="jo-etd"
                 type="date"
@@ -715,7 +719,9 @@ function JobOrderFormBody({
             </div>
 
             <div className="grid gap-2">
-              <Label htmlFor="jo-location">{t('board.location')}</Label>
+              <Label htmlFor="jo-location">
+                {isId ? 'Lokasi Pelabuhan / Dermaga' : 'Port / Berth Location'}
+              </Label>
               <Input
                 id="jo-location"
                 value={form.location}
@@ -724,7 +730,9 @@ function JobOrderFormBody({
             </div>
 
             <div className="grid gap-2">
-              <Label htmlFor="jo-ata">{t('board.ata')}</Label>
+              <Label htmlFor="jo-ata">
+                {isId ? 'Waktu Tiba Aktual (ATA)' : 'Actual Time of Arrival (ATA)'}
+              </Label>
               <Input
                 id="jo-ata"
                 type="datetime-local"
@@ -735,7 +743,9 @@ function JobOrderFormBody({
             </div>
 
             <div className="grid gap-2">
-              <Label htmlFor="jo-atd">{t('board.atd')}</Label>
+              <Label htmlFor="jo-atd">
+                {isId ? 'Waktu Berangkat Aktual (ATD)' : 'Actual Time of Departure (ATD)'}
+              </Label>
               <Input
                 id="jo-atd"
                 type="datetime-local"
@@ -753,97 +763,6 @@ function JobOrderFormBody({
                 onChange={(e) => setForm((f) => ({ ...f, superintendent: e.target.value }))}
               />
             </div>
-          </div>
-        </section>
-
-        {/* Seksi 4: Tim PIC & Mata Uang */}
-        <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-2xs">
-          <div className="flex items-center gap-2 border-b border-border/60 pb-3">
-            <Users className="size-4 text-gold-text" />
-            <h2 className="text-base font-semibold text-foreground">
-              {isId ? '4. Tim PIC & Mata Uang' : '4. Team PIC & Currency'}
-            </h2>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="grid gap-2">
-              <Label>{t('board.marketingPic')}</Label>
-              <SearchableSelect
-                {...picLookup}
-                aria-label={t('board.marketingPic')}
-                placeholder={t('board.noPic')}
-                clearable
-                value={form.marketingPicId || null}
-                onChange={(v) => setForm((f) => ({ ...f, marketingPicId: v ?? '' }))}
-              />
-              <FieldError message={fieldErrors.marketingPicId} />
-            </div>
-
-            <div className="grid gap-2">
-              <Label>{t('board.opsPic')}</Label>
-              <SearchableSelect
-                {...picLookup}
-                aria-label={t('board.opsPic')}
-                placeholder={t('board.noPic')}
-                clearable
-                value={form.opsPicId || null}
-                onChange={(v) => setForm((f) => ({ ...f, opsPicId: v ?? '' }))}
-              />
-              <FieldError message={fieldErrors.opsPicId} />
-            </div>
-
-            <div className="grid gap-2">
-              <Label>{t('board.currency')}</Label>
-              <Select
-                value={form.currency}
-                onValueChange={(v) =>
-                  setForm((f) => ({ ...f, currency: v as Form['currency'] }))
-                }
-                disabled={currencyLocked}
-              >
-                <SelectTrigger aria-label={t('board.currency')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {!editing && <SelectItem value="auto">{t('board.currencyAuto')}</SelectItem>}
-                  {CURRENCIES.map((c) => (
-                    <SelectItem key={c} value={c}>
-                      {c}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {currencyLocked && (
-                <p className="text-xs text-muted-foreground">{t('board.currencyLocked')}</p>
-              )}
-              <FieldError message={fieldErrors.currency} />
-            </div>
-          </div>
-
-          {editing?.pic_internal && (
-            <p className="text-xs text-muted-foreground">
-              {t('board.legacyPic')}: {editing.pic_internal}
-            </p>
-          )}
-        </section>
-
-        {/* Seksi 5: Catatan */}
-        <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-2xs">
-          <div className="flex items-center gap-2 border-b border-border/60 pb-3">
-            <FileText className="size-4 text-gold-text" />
-            <h2 className="text-base font-semibold text-foreground">
-              {isId ? '5. Catatan Operasional' : '5. Notes'}
-            </h2>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="jo-notes">{t('common.notes')}</Label>
-            <Textarea
-              id="jo-notes"
-              rows={3}
-              value={form.notes}
-              onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-            />
           </div>
         </section>
 

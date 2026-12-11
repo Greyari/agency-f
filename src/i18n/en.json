@@ -111,9 +111,9 @@
     "noProfit": "No profit data yet."
   },
   "board": {
-    "title": "Job Orders",
-    "newCall": "New job order",
-    "editCall": "Edit job order",
+    "title": "Arrival Vessel",
+    "newCall": "New arrival vessel",
+    "editCall": "Edit arrival vessel",
     "vessel": "Vessel",
     "flag": "Flag",
     "grt": "GR (Gross Ton)",
@@ -505,7 +505,7 @@
     "flag": "Flag",
     "grt": "GR (Gross Ton)",
     "grtNumeric": "Numeric GR (Gross Ton)",
-    "loaMeters": "LOA (meters)",
+    "loaMeters": "LOA (Length Overall in meters)",
     "defaultClient": "Default Company (Bill To)",
     "defaultClientPlaceholder": "Select default company (optional)",
     "vesselDetail": "Vessel Call & Invoice History",

@@ -63,29 +63,50 @@ export default function AccountPage() {
 
   const [name, setName] = useState(user?.name ?? '')
   const [phone, setPhone] = useState(user?.phone ?? '')
-  const [locale, setLocale] = useState<string>(user?.locale ?? NO_PREFERENCE)
   const [errors, setErrors] = useState<FieldErrors>({})
-  const [passwordOpen, setPasswordOpen] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [pwErrors, setPwErrors] = useState<FieldErrors>({})
+  const [pwMismatch, setPwMismatch] = useState<string | null>(null)
 
-  // --- B. Mutasi Simpan Profil ---
-  // [Tahap 1] Kirim pembaruan profil dan sinkronkan preferensi bahasa ke i18n
+  // --- B. Mutasi Simpan Profil & Ganti Kata Sandi ---
   const save = useMutation({
     mutationFn: async () =>
       (
         await api.put<AuthUser>('/auth/profile', {
           name,
           phone,
-          locale: locale === NO_PREFERENCE ? null : locale,
         })
       ).data,
     onSuccess: (me) => {
       setErrors({})
       setUser(me)
-      if (me.locale) void i18n.changeLanguage(me.locale)
       toast.success(t('account.saved'))
     },
     onError: (e) => {
       setErrors(getFieldErrors(e))
+      toast.error(getErrorMessage(e, t('common.error')))
+    },
+  })
+
+  const changePassword = useMutation({
+    mutationFn: () =>
+      api.post('/auth/change-password', {
+        currentPassword,
+        newPassword,
+        newPassword_confirmation: confirmPassword,
+      }),
+    onSuccess: () => {
+      toast.success(t('auth.passwordChanged'))
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      setPwErrors({})
+      setPwMismatch(null)
+    },
+    onError: (e) => {
+      setPwErrors(getFieldErrors(e))
       toast.error(getErrorMessage(e, t('common.error')))
     },
   })
@@ -157,22 +178,6 @@ export default function AccountPage() {
                   />
                   <FieldError message={errors.phone} />
                 </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="account-language">{t('account.language')}</Label>
-                  <Select value={locale} onValueChange={setLocale}>
-                    <SelectTrigger id="account-language">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NO_PREFERENCE}>
-                        {t('account.languageDefault')}
-                      </SelectItem>
-                      <SelectItem value="en">English</SelectItem>
-                      <SelectItem value="id">Bahasa Indonesia</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <FieldError message={errors.locale} />
-                </div>
                 <div>
                   <Button
                     type="submit"
@@ -189,17 +194,66 @@ export default function AccountPage() {
 
         <TabsContent value="security" className="pt-4">
           <Card className="rounded-2xl shadow-2xs">
-            <CardContent className="space-y-4 p-5 sm:p-6">
-              <p className="text-sm text-muted-foreground">{t('auth.passwordRules')}</p>
-              <Button
-                variant="outline"
-                className="rounded-full gap-1.5"
-                onClick={() => setPasswordOpen(true)}
+            <CardContent className="p-5 sm:p-6">
+              <form
+                className="grid max-w-lg gap-4"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  setPwMismatch(null)
+                  if (newPassword !== confirmPassword) {
+                    setPwMismatch(t('auth.passwordMismatch'))
+                    return
+                  }
+                  changePassword.mutate()
+                }}
               >
-                <KeyRound className="size-4" />
-                {t('auth.changePassword')}
-              </Button>
-              <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
+                <p className="text-sm text-muted-foreground">{t('auth.passwordRules')}</p>
+                <div className="grid gap-2">
+                  <Label htmlFor="pw-current">{t('auth.currentPassword')} *</Label>
+                  <Input
+                    id="pw-current"
+                    type="password"
+                    required
+                    aria-invalid={!!pwErrors.currentPassword}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                  />
+                  <FieldError message={pwErrors.currentPassword} />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="pw-new">{t('auth.newPassword')} *</Label>
+                  <Input
+                    id="pw-new"
+                    type="password"
+                    required
+                    aria-invalid={!!pwErrors.newPassword}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                  />
+                  <FieldError message={pwErrors.newPassword} />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="pw-confirm">{t('auth.confirmPassword')} *</Label>
+                  <Input
+                    id="pw-confirm"
+                    type="password"
+                    required
+                    aria-invalid={!!pwMismatch}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                  />
+                  <FieldError message={pwMismatch ?? undefined} />
+                </div>
+                <div>
+                  <Button
+                    type="submit"
+                    className="rounded-full"
+                    disabled={changePassword.isPending || !currentPassword || !newPassword || !confirmPassword}
+                  >
+                    {changePassword.isPending ? t('common.saving') : t('auth.changePassword')}
+                  </Button>
+                </div>
+              </form>
             </CardContent>
           </Card>
         </TabsContent>

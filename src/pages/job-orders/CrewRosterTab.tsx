@@ -386,57 +386,6 @@ export default function CrewRosterTab({
               <FieldError message={fieldErrors.name} />
             </div>
 
-            <div className="grid gap-2">
-              <Label htmlFor="crew-role">{t('board.crewRoleType')}</Label>
-              <Select
-                value={form.roleType}
-                onValueChange={(v) =>
-                  setForm((f) => ({ ...f, roleType: v as JobOrderCrewRoleType }))
-                }
-              >
-                <SelectTrigger id="crew-role">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {CREW_ROLES.map((r) => (
-                    <SelectItem key={r} value={r}>
-                      {t(roleI18nKey[r])}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="grid gap-2">
-                <Label htmlFor="crew-nat">{isId ? 'Kebangsaan' : 'Nationality'}</Label>
-                <Input
-                  id="crew-nat"
-                  placeholder="e.g. Indonesian"
-                  value={form.nationality}
-                  onChange={(e) => setForm((f) => ({ ...f, nationality: e.target.value }))}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="crew-passport">{isId ? 'No. Paspor' : 'Passport No.'}</Label>
-                <Input
-                  id="crew-passport"
-                  value={form.passportNo}
-                  onChange={(e) => setForm((f) => ({ ...f, passportNo: e.target.value }))}
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="crew-notes">{t('common.notes')}</Label>
-              <Textarea
-                id="crew-notes"
-                rows={2}
-                value={form.notes}
-                onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-              />
-            </div>
-
             <DialogFooter>
               <Button
                 type="button"

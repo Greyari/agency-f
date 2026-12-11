@@ -111,9 +111,9 @@
     "noProfit": "Belum ada data laba."
   },
   "board": {
-    "title": "Job Order",
-    "newCall": "Job order baru",
-    "editCall": "Ubah job order",
+    "title": "Kunjungan Kapal",
+    "newCall": "Kunjungan kapal baru",
+    "editCall": "Ubah kunjungan kapal",
     "vessel": "Kapal",
     "flag": "Bendera",
     "grt": "GR (Gross Ton)",
@@ -504,7 +504,7 @@
     "flag": "Bendera",
     "grt": "GR (Gross Ton)",
     "grtNumeric": "GR Numerik (Gross Ton)",
-    "loaMeters": "LOA (meter)",
+    "loaMeters": "LOA (Length Overall / Panjang Kapal dalam meter)",
     "defaultClient": "Perusahaan Default (Bill To)",
     "defaultClientPlaceholder": "Pilih perusahaan default (opsional)",
     "vesselDetail": "Riwayat Kunjungan & Invoice Kapal",

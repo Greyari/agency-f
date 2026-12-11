@@ -119,15 +119,7 @@ const TABLES: Record<
     fields: [
       { key: 'name', column: 'name', labelKey: 'common.name', required: true },
       { key: 'flag', column: 'flag', labelKey: 'reference.flag' },
-      { key: 'grt', column: 'grt', labelKey: 'reference.grt' },
-      {
-        key: 'grtNumeric',
-        column: 'grt_numeric',
-        labelKey: 'reference.grtNumeric',
-        type: 'number',
-        step: '0.01',
-        min: '0',
-      },
+      { key: 'grt', column: 'grt', labelKey: 'reference.grt', type: 'number', step: '0.01', min: '0' },
       {
         key: 'loaMeters',
         column: 'loa_meters',
@@ -147,7 +139,6 @@ const TABLES: Record<
           { value: 'domestic', labelKey: 'reference.tradeTypes.domestic' },
         ],
       },
-      { key: 'exVesselName', column: 'ex_vessel_name', labelKey: 'reference.exVesselName' },
       {
         key: 'defaultClientId',
         column: 'default_client_id',

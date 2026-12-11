@@ -33,6 +33,7 @@ import {
   GripVertical,
   MessageSquareText,
   Minus,
+  Pencil,
   Percent,
   Plus,
   Save,
@@ -44,6 +45,7 @@ import {
   X,
 } from 'lucide-react'
 import { api } from '@/api/client'
+import InvoiceTreeCanvas from './InvoiceTreeCanvas'
 import { downloadFile } from '@/lib/download'
 import { getErrorMessage } from '@/lib/errors'
 import { invoiceStatusVariant } from '@/lib/invoices'
@@ -163,22 +165,21 @@ function recomputeLine(
   const pct = Math.min(100, Math.max(0, Number.isFinite(line.discountPct) ? line.discountPct : 0))
   const discNote = pct > 0 ? ` (after disc. ${pct}%)` : ''
 
-  // Jika memiliki sub-baris kru (banyak kru ke bawah seperti Excel), total baris = jumlah semua sub-baris kru
+  // Jika memiliki sub-baris kru (banyak kru ke bawah seperti Excel), total baris = jumlah semua sub-baris kru, lalu diskon dihitung dari total menu
   if (line.crewSubRows.length > 0) {
-    const unitAfterDisc = applyRowDiscount(line.unitPrice, pct)
     const updatedSubs = line.crewSubRows.map((sub) => ({
       ...sub,
-      amount: unitAfterDisc,
+      amount: Number.isFinite(sub.amount) ? sub.amount : line.unitPrice,
     }))
-    const rawSum = Math.round(line.unitPrice * updatedSubs.length * 100) / 100
-    const totalAfterDisc = Math.round(unitAfterDisc * updatedSubs.length * 100) / 100
+    const rawSum = Math.round(updatedSubs.reduce((acc, s) => acc + s.amount, 0) * 100) / 100
+    const totalAfterDisc = applyRowDiscount(rawSum, pct)
     return {
       ...line,
       qty: updatedSubs.length,
       crewSubRows: updatedSubs,
       rawAmount: rawSum,
       amount: totalAfterDisc,
-      formulaText: `${updatedSubs.length} kru × ${formatUsd(line.unitPrice)}${discNote} = ${formatUsd(totalAfterDisc)}`,
+      formulaText: `${updatedSubs.length} kru (Total ${formatUsd(rawSum)})${discNote} = ${formatUsd(totalAfterDisc)}`,
     }
   }
 
@@ -491,6 +492,21 @@ export default function InvoiceWorkspacePage() {
       (await api.get<{ data: JobOrderCrew[] }>(`/job-orders/${effectiveJobOrderId}/crew`)).data
         .data,
   })
+
+  const { data: callInvoices = [] } = useQuery({
+    queryKey: ['invoices', 'by-job-order', effectiveJobOrderId],
+    enabled: Boolean(effectiveJobOrderId),
+    queryFn: async () => {
+      const res = await api.get<Paginated<Invoice>>('/invoices', {
+        params: { job_order_id: effectiveJobOrderId, limit: 100 },
+      })
+      return res.data.data
+    },
+  })
+
+  const [viewMode, setViewMode] = useState<'canvas' | 'edit'>(() =>
+    searchParams.get('view') === 'canvas' ? 'canvas' : 'edit',
+  )
 
   // [Tahap 3] Muat daftar Kunjungan Kapal untuk Step 1 pemilihan kapal
   const { data: callsPage, isLoading: callsLoading } = useQuery({
@@ -915,6 +931,18 @@ export default function InvoiceWorkspacePage() {
     )
   }
 
+  const updateCrewSubRowAmount = (lineUid: string, subUid: string, nextAmount: number) => {
+    setLines((prev) =>
+      prev.map((ln) => {
+        if (ln.uid !== lineUid) return ln
+        const nextSubs = ln.crewSubRows.map((s) =>
+          s.uid === subUid ? { ...s, amount: Math.max(0, nextAmount) } : s,
+        )
+        return recomputeLine({ ...ln, crewSubRows: nextSubs }, primaryGt, secondaryGt, vesselLoa)
+      }),
+    )
+  }
+
   const removeCrewSubRow = (lineUid: string, subUid: string) => {
     setLines((prev) =>
       prev.map((ln) => {
@@ -1105,6 +1133,33 @@ export default function InvoiceWorkspacePage() {
               {invoice.status}
             </Badge>
           )}
+
+          {selectedJobOrder && (
+            <div className="inline-flex items-center rounded-full border border-border bg-muted/40 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setViewMode('canvas')}
+                className={`rounded-full px-2.5 py-0.5 font-medium transition-colors ${
+                  viewMode === 'canvas'
+                    ? 'bg-primary text-primary-foreground shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Kanvas Tree ({callInvoices.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('edit')}
+                className={`rounded-full px-2.5 py-0.5 font-medium transition-colors ${
+                  viewMode === 'edit'
+                    ? 'bg-primary text-primary-foreground shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Fokus Edit Invoice
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -1183,7 +1238,24 @@ export default function InvoiceWorkspacePage() {
         </div>
       </div>
 
-      {/* Layout 2 Kolom: Kanvas Lembar Invoice (Kiri) + Katalog Daftar Tarif Sticky (Kanan) */}
+      {/* MODE 1: KANVAS TREE BERDASARKAN KAPAL (Pemilik -> Kapal -> Kedatangan -> Invoice) */}
+      {selectedJobOrder && viewMode === 'canvas' && (
+        <InvoiceTreeCanvas
+          initialVesselId={selectedJobOrder.vessel?.id}
+          activeInvoiceId={invoice?.id}
+          onFocusEdit={(invId) => {
+            setViewMode('edit')
+            navigate(`/invoices/${invId}/edit`)
+          }}
+          onCreateInvoice={(joId) => {
+            setViewMode('edit')
+            navigate(`/invoices/new?jobOrderId=${joId}`)
+          }}
+        />
+      )}
+
+      {/* MODE 2: FOKUS EDIT 1 INVOICE (Kanvas Lembar Invoice + Katalog Daftar Tarif Sticky) */}
+      {viewMode === 'edit' && (
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
         {/* KIRI: Latar Kanvas Titik-Titik + Lembar Kertas Invoice PT. AST */}
         <div className="flex-1 min-w-0 rounded-3xl border border-border/70 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] [background-size:16px_16px] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] p-3 sm:p-6">
@@ -1359,17 +1431,19 @@ export default function InvoiceWorkspacePage() {
                           </span>
                         </div>
 
-                        {/* Kolom 2: Date per baris */}
+                        {/* Kolom 2: Date per baris (disembunyikan untuk item per-kru seperti Shorepass; tanggal ada di tiap kru) */}
                         <div className="sm:col-span-2">
-                          <input
-                            type="date"
-                            disabled={isReadOnly}
-                            className="w-full rounded-md border border-transparent bg-transparent px-1 py-1 font-mono text-[11px] text-foreground hover:border-border focus:border-border focus:bg-background outline-none"
-                            value={line.serviceDate}
-                            onChange={(e) =>
-                              updateLine(line.uid, { serviceDate: e.target.value })
-                            }
-                          />
+                          {!line.isCrewItem && (
+                            <input
+                              type="date"
+                              disabled={isReadOnly}
+                              className="w-full rounded-md border border-transparent bg-transparent px-1 py-1 font-mono text-[11px] text-foreground hover:border-border focus:border-border focus:bg-background outline-none"
+                              value={line.serviceDate}
+                              onChange={(e) =>
+                                updateLine(line.uid, { serviceDate: e.target.value })
+                              }
+                            />
+                          )}
                         </div>
 
                         {/* Kolom 3: Description + Inline Controls + Note + Discount Label + Formula */}
@@ -1628,10 +1702,10 @@ export default function InvoiceWorkspacePage() {
                           )}
                         </div>
 
-                        {/* Kolom 4: Amount (USD) */}
+                        {/* Kolom 4: Amount (USD) — tampilkan total menu di header meskipun memiliki sub-baris kru */}
                         <div className="sm:col-span-3 flex items-start justify-end pt-0.5">
                           <span className="font-mono text-sm font-bold tabular-nums text-foreground">
-                            {hasCrewSubs ? '' : formatUsd(line.amount)}
+                            {formatUsd(line.amount)}
                           </span>
                         </div>
                       </div>
@@ -1660,9 +1734,29 @@ export default function InvoiceWorkspacePage() {
                                 {sub.crewName}
                               </div>
                               <div className="sm:col-span-3 flex items-center justify-end gap-1.5">
-                                <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
-                                  {formatUsd(sub.amount)}
-                                </span>
+                                {isReadOnly ? (
+                                  <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                                    {formatUsd(sub.amount)}
+                                  </span>
+                                ) : (
+                                  <div className="inline-flex items-center gap-0.5 rounded border border-transparent hover:border-border focus-within:border-border focus-within:bg-background px-1">
+                                    <span className="font-mono text-[11px] text-muted-foreground">$</span>
+                                    <input
+                                      type="number"
+                                      step="0.01"
+                                      min={0}
+                                      className="w-16 bg-transparent py-0.5 text-right font-mono text-xs font-semibold tabular-nums text-foreground outline-none"
+                                      value={sub.amount}
+                                      onChange={(e) =>
+                                        updateCrewSubRowAmount(
+                                          line.uid,
+                                          sub.uid,
+                                          Number(e.target.value) || 0,
+                                        )
+                                      }
+                                    />
+                                  </div>
+                                )}
                                 {!isReadOnly && (
                                   <button
                                     type="button"
@@ -1899,6 +1993,7 @@ export default function InvoiceWorkspacePage() {
           </aside>
         )}
       </div>
+      )}
 
       {/* Menu Klik Kanan (Context Menu) pada Baris Invoice */}
       {rowContextMenu && contextLine && (

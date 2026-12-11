@@ -22,8 +22,9 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'sonner'
-import { ChevronLeft, ChevronRight, Download, Eye, Plus, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, Eye, GitBranch, List, Plus, Search } from 'lucide-react'
 import { api } from '@/api/client'
+import InvoiceTreeCanvas from './InvoiceTreeCanvas'
 import { downloadFile } from '@/lib/download'
 import { formatCurrencyAmount, formatDate } from '@/lib/format'
 import { invoiceStatusVariant } from '@/lib/invoices'
@@ -109,6 +110,7 @@ export default function InvoicesPage() {
     (STATUSES as readonly string[]).includes(initial) ? initial : 'all',
   )
   const [type, setType] = useState('all')
+  const [viewMode, setViewMode] = useState<'tree' | 'table'>('tree')
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search, 300)
@@ -255,6 +257,33 @@ export default function InvoicesPage() {
         subtitle={data ? t('common.total', { count: data.total }) : undefined}
         actions={
           <>
+            <div className="inline-flex items-center rounded-full border border-border bg-muted/40 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setViewMode('tree')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors ${
+                  viewMode === 'tree'
+                    ? 'bg-primary text-primary-foreground shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <GitBranch className="size-3.5" />
+                Kanvas Tree
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors ${
+                  viewMode === 'table'
+                    ? 'bg-primary text-primary-foreground shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <List className="size-3.5" />
+                Tabel
+              </button>
+            </div>
+
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" className="h-9 rounded-full px-4 gap-1.5">
@@ -280,6 +309,13 @@ export default function InvoicesPage() {
         }
       />
 
+      {viewMode === 'tree' ? (
+        <InvoiceTreeCanvas
+          onFocusEdit={(invId) => navigate(`/invoices/${invId}/edit`)}
+          onCreateInvoice={(joId) => navigate(`/invoices/new?jobOrderId=${joId}`)}
+        />
+      ) : (
+        <>
       {/* Bar Filter & Pencarian */}
       <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3 sm:p-4 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
         <div className="overflow-x-auto no-scrollbar max-w-full">
@@ -379,6 +415,8 @@ export default function InvoicesPage() {
             <ChevronRight className="size-4" />
           </Button>
         </div>
+      )}
+        </>
       )}
     </div>
   )
